@@ -32,6 +32,7 @@ namespace BootToOS.UI
         private readonly BootSettings _settings;
         private uint _hotkeyMods;
         private uint _hotkeyVk;
+        private FirmwareCompatibilityReport? _lastReport;
 
         internal SettingsWindow(IReadOnlyList<BootTarget> targets, int initialTabIndex = 0)
         {
@@ -83,7 +84,10 @@ namespace BootToOS.UI
             PinnedOsLabel.Text = LocalizationManager.T("PinnedOsLabel");
             DiagRunButton.Content = LocalizationManager.T("DiagRunButton");
             DiagCleanCreatedButton.Content = LocalizationManager.T("DiagCleanCreated");
-            SaveButton.Content = LocalizationManager.T("SaveSettings");
+            FeedbackSectionTitle.Text = LocalizationManager.T("FeedbackSection");
+            FeedbackHintText.Text = LocalizationManager.T("FeedbackHint");
+            ReportBugButton.Content = LocalizationManager.T("ReportBugButton");
+            ReportSecurityButton.Content = LocalizationManager.T("ReportSecurityButton");            SaveButton.Content = LocalizationManager.T("SaveSettings");
             CancelButton.Content = LocalizationManager.T("Cancel");
         }
 
@@ -202,6 +206,7 @@ namespace BootToOS.UI
             bool installed = ServiceInstaller.IsServiceInstalled();
             bool running = ServiceInstaller.IsServiceRunning();
             FirmwareCompatibilityReport r = BootManager.GetCompatibilityReport(installed, running);
+            _lastReport = r;
 
             Brush accentBrush = (Brush)FindResource("AccentBrush");
             Brush warningBrush = (Brush)FindResource("WarningBrush");
@@ -248,6 +253,29 @@ namespace BootToOS.UI
         private void DiagRunButton_Click(object sender, RoutedEventArgs e)
         {
             RefreshDiagnostics();
+        }
+
+        private void ReportBugButton_Click(object sender, RoutedEventArgs e)
+        {
+            string details = FeedbackReporter.CollectSystemDetails(_lastReport, _targets);
+            OpenFeedbackLink(FeedbackReporter.BuildBugReportUrl(details));
+        }
+
+        private void ReportSecurityButton_Click(object sender, RoutedEventArgs e)
+        {
+            OpenFeedbackLink(FeedbackReporter.SecurityAdvisoryUrl);
+        }
+
+        private void OpenFeedbackLink(string url)
+        {
+            if (!FeedbackReporter.TryOpen(url))
+            {
+                DarkDialogWindow.Info(
+                    this,
+                    "BootToOS",
+                    LocalizationManager.Format("ReportOpenFailed", FeedbackReporter.RepositoryUrl + "/issues"),
+                    isError: true);
+            }
         }
 
         private void DiagCleanCreatedButton_Click(object sender, RoutedEventArgs e)
@@ -307,10 +335,16 @@ namespace BootToOS.UI
 
                 ProtectedConfigStore.SaveSettings(_settings);
 
+                // The service re-reads settings from the registry every few seconds, so it only needs
+                // (re)installing when it is missing or not running — not on every save.
+                // The lock-screen listener is relaunched on every lock and reads the new hotkey/PIN settings then.
                 if (enableLockScreen)
                 {
-                    bool inProgramFiles = AclHelper.IsPathAdminProtected(Environment.ProcessPath ?? string.Empty, out _);
-                    ServiceInstaller.Install(silent: true, inPlace: inProgramFiles, enableLockScreen: true);
+                    if (!(ServiceInstaller.IsServiceInstalled() && ServiceInstaller.IsServiceRunning()))
+                    {
+                        bool inProgramFiles = AclHelper.IsPathAdminProtected(Environment.ProcessPath ?? string.Empty, out _);
+                        ServiceInstaller.Install(silent: true, inPlace: inProgramFiles, enableLockScreen: true);
+                    }
                 }
                 else if (ServiceInstaller.IsServiceInstalled())
                 {

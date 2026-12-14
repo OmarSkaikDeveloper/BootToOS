@@ -1,7 +1,15 @@
 ; Inno Setup Script for BootToOS — Instant UEFI Dual-Boot Switcher
 
 #define MyAppName "BootToOS"
-#define MyAppVersion "2.0.0"
+#define MyAppPublishDir "..\bin\Release\net8.0-windows\win-x64\publish"
+; The version comes from the published BootToOS.exe (set in Directory.Build.props).
+; It can be overridden from the command line: ISCC.exe /DMyAppVersion=1.2.3 BootToOS.iss
+#ifndef MyAppVersion
+  #define MyAppVersion GetStringFileInfo(MyAppPublishDir + "\BootToOS.exe", "ProductVersion")
+#endif
+#if MyAppVersion == ""
+  #error Could not read the version from BootToOS.exe. Run "dotnet publish" first.
+#endif
 #define MyAppPublisher "omar skaik"
 #define MyAppExeName "BootToOS.exe"
 
@@ -12,6 +20,10 @@ AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\{#MyAppName}
 SetupIconFile=..\BootToOS.ico
+LicenseFile=..\LICENSE
+AppPublisherURL=https://github.com/OmarSkaikDeveloper/BootToOS
+AppSupportURL=https://github.com/OmarSkaikDeveloper/BootToOS/issues
+AppUpdatesURL=https://github.com/OmarSkaikDeveloper/BootToOS/releases
 UninstallDisplayIcon={app}\{#MyAppExeName}
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -29,7 +41,7 @@ Name: "arabic"; MessagesFile: "compiler:Languages\Arabic.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "..\bin\Release\net8.0-windows\win-x64\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.pdb"
+Source: "{#MyAppPublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.pdb"
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"

@@ -112,6 +112,11 @@ namespace BootToOS.Localization
             ["DiagCleanConfirm"] = "Remove {0} UEFI entry/entries created by BootToOS? (Windows Boot Manager will not be touched.)",
             ["DiagCleanDone"] = "Cleanup complete. Removed: {0}.",
             ["DiagNoCreated"] = "No UEFI entries created by BootToOS are currently tracked.",
+            ["FeedbackSection"] = "Feedback & Problem Reports",
+            ["FeedbackHint"] = "Found a bug or have an idea? Reports open in your browser with your system details filled in (no user names or file contents). Security problems are reported privately.",
+            ["ReportBugButton"] = "Report a problem",
+            ["ReportSecurityButton"] = "Report a security issue",
+            ["ReportOpenFailed"] = "Could not open the browser. Please visit:\n{0}",
             ["DiagFirmware"] = "Firmware Mode",
             ["DiagArch"] = "Architecture",
             ["DiagSecureBoot"] = "Secure Boot",
@@ -145,6 +150,8 @@ namespace BootToOS.Localization
             ["ErrorInvalidGuid"] = "Invalid UEFI entry identifier.",
             ["ErrorUefiBootSet"] = "Failed to set UEFI bootsequence.",
             ["ErrorNotElevated"] = "Administrator privileges are required.",
+            ["ErrorRebootFailed"] = "The next boot target was set, but Windows could not be restarted automatically. Restart manually to boot into it.",
+            ["ErrorRebootFailedCode"] = "The next boot target was set, but Windows refused to restart (error {0}). Restart manually to boot into it.",
             ["ErrorUnsafeInstallPath"] = "Refused to register service from a user-writable or symlinked path: {0}"
         };
 
@@ -218,6 +225,11 @@ namespace BootToOS.Localization
             ["DiagCleanConfirm"] = "هل تريد حذف {0} مدخل/مدخلات UEFI أنشأها BootToOS؟ (لن يتم المساس بمدخل ويندوز.)",
             ["DiagCleanDone"] = "تم التنظيف. عدد المدخلات المحذوفة: {0}.",
             ["DiagNoCreated"] = "لا توجد حالياً مدخلات UEFI مسجّلة أنشأها BootToOS.",
+            ["FeedbackSection"] = "الملاحظات والإبلاغ عن المشاكل",
+            ["FeedbackHint"] = "وجدت خطأ أو عندك فكرة؟ يُفتح البلاغ في المتصفح مع معلومات جهازك معبّأة تلقائياً (بدون أسماء مستخدمين أو محتوى ملفات). المشاكل الأمنية تُرسل بشكل خاص.",
+            ["ReportBugButton"] = "الإبلاغ عن مشكلة",
+            ["ReportSecurityButton"] = "الإبلاغ عن ثغرة أمنية",
+            ["ReportOpenFailed"] = "تعذر فتح المتصفح. يرجى زيارة:\n{0}",
             ["DiagFirmware"] = "نوع الإقلاع (Firmware)",
             ["DiagArch"] = "المعمارية",
             ["DiagSecureBoot"] = "الإقلاع الآمن (Secure Boot)",
@@ -251,6 +263,8 @@ namespace BootToOS.Localization
             ["ErrorInvalidGuid"] = "معرّف مدخل UEFI غير صالح.",
             ["ErrorUefiBootSet"] = "فشل ضبط تسلسل الإقلاع في UEFI.",
             ["ErrorNotElevated"] = "مطلوب تشغيل البرنامج بصلاحيات المسؤول.",
+            ["ErrorRebootFailed"] = "تم ضبط نظام الإقلاع القادم، لكن تعذّر إعادة تشغيل ويندوز تلقائياً. أعد التشغيل يدوياً للإقلاع إليه.",
+            ["ErrorRebootFailedCode"] = "تم ضبط نظام الإقلاع القادم، لكن ويندوز رفض إعادة التشغيل (الخطأ {0}). أعد التشغيل يدوياً للإقلاع إليه.",
             ["ErrorUnsafeInstallPath"] = "تم رفض تثبيت الخدمة من مسار غير محمي أو قابل للتعديل من المستخدمين العاديين: {0}"
         };
     }

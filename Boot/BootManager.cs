@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Management;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -525,7 +526,32 @@ namespace BootToOS.Boot
                 CreateNoWindow = true
             };
 
-            Process.Start(psi);
+            try
+            {
+                using Process? proc = Process.Start(psi);
+                if (proc == null)
+                {
+                    errorMessage = LocalizationManager.T("ErrorRebootFailed");
+                    ProtectedConfigStore.WriteAuditLog("shutdown.exe could not be started.");
+                    return false;
+                }
+
+                // shutdown.exe returns almost immediately; a non-zero exit code means the restart was refused
+                // (e.g. another shutdown is already in progress). If it is still running, assume success.
+                if (proc.WaitForExit(5_000) && proc.ExitCode != 0)
+                {
+                    errorMessage = LocalizationManager.Format("ErrorRebootFailedCode", proc.ExitCode);
+                    ProtectedConfigStore.WriteAuditLog($"shutdown.exe {args} failed with exit code {proc.ExitCode}.");
+                    return false;
+                }
+            }
+            catch (Exception ex)
+            {
+                errorMessage = LocalizationManager.T("ErrorRebootFailed") + Environment.NewLine + ex.Message;
+                ProtectedConfigStore.WriteAuditLog($"shutdown.exe could not be started: {ex.Message}");
+                return false;
+            }
+
             ProtectedConfigStore.WriteAuditLog($"Triggered shutdown.exe {args}");
             return true;
         }
@@ -745,31 +771,58 @@ namespace BootToOS.Boot
             }
         }
 
+        /// <summary>
+        /// Reads BitLocker protection for the OS drive through WMI (Win32_EncryptableVolume.ProtectionStatus),
+        /// which works regardless of the Windows display language.
+        /// Returns true when protection is on (a firmware change may trigger the recovery-key prompt),
+        /// false when off or suspended, and null when unknown (e.g. BitLocker feature not installed).
+        /// </summary>
         private static bool? ReadBitLockerStatus()
         {
             try
             {
                 string osDrive = Path.GetPathRoot(Environment.SystemDirectory)?.TrimEnd('\\') ?? "C:";
-                CommandResult res = RunSystemCommand(SystemPaths.ManageBdeExe, "-status", osDrive);
-                if (res.ExitCode != 0)
+                if (osDrive.Length != 2 || osDrive[1] != ':' || !char.IsLetter(osDrive[0]))
                     return null;
 
-                string text = res.StandardOutput;
-                if (text.IndexOf("Percentage Encrypted: 0%", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    text.IndexOf("Protection Off", StringComparison.OrdinalIgnoreCase) >= 0 &&
-                    text.IndexOf("Fully Decrypted", StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    return false;
-                }
+                var scope = new ManagementScope(@"\\.\root\CIMV2\Security\MicrosoftVolumeEncryption");
+                scope.Connect();
 
-                if (text.IndexOf("Protection On", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    text.IndexOf("BitLocker Version", StringComparison.OrdinalIgnoreCase) >= 0 &&
-                    text.IndexOf("Percentage Encrypted: 100", StringComparison.OrdinalIgnoreCase) >= 0)
+                var query = new ObjectQuery($"SELECT ProtectionStatus FROM Win32_EncryptableVolume WHERE DriveLetter = '{osDrive}'");
+                using var searcher = new ManagementObjectSearcher(scope, query);
+                using ManagementObjectCollection results = searcher.Get();
+
+                foreach (ManagementBaseObject volume in results)
                 {
-                    return true;
+                    using (volume)
+                    {
+                        return ParseBitLockerProtectionStatus(volume["ProtectionStatus"]);
+                    }
                 }
 
                 return null;
+            }
+            catch
+            {
+                // Namespace missing (BitLocker not available on this edition) or access denied.
+                return null;
+            }
+        }
+
+        /// <summary>Maps Win32_EncryptableVolume.ProtectionStatus: 0 = off, 1 = on, 2 = unknown.</summary>
+        internal static bool? ParseBitLockerProtectionStatus(object? protectionStatus)
+        {
+            if (protectionStatus == null)
+                return null;
+
+            try
+            {
+                return Convert.ToUInt32(protectionStatus) switch
+                {
+                    0 => false,
+                    1 => true,
+                    _ => null
+                };
             }
             catch
             {
@@ -812,13 +865,35 @@ namespace BootToOS.Boot
 
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
-            process.WaitForExit(15_000);
+
+            int exitCode;
+            if (process.WaitForExit(15_000))
+            {
+                // With async output redirection, the timed overload can return before all
+                // OutputDataReceived/ErrorDataReceived events have run. The parameterless overload
+                // waits for the output streams to be fully drained.
+                process.WaitForExit();
+                exitCode = process.ExitCode;
+            }
+            else
+            {
+                try { process.Kill(entireProcessTree: true); } catch { }
+                ProtectedConfigStore.WriteAuditLog($"{Path.GetFileName(fullExePath)} timed out and was terminated.");
+                exitCode = -1;
+            }
+
+            string stdout, stderr;
+            lock (outputLock)
+            {
+                stdout = standardOutput.ToString();
+                stderr = standardError.ToString();
+            }
 
             return new CommandResult
             {
-                ExitCode = process.HasExited ? process.ExitCode : -1,
-                StandardOutput = standardOutput.ToString(),
-                StandardError = standardError.ToString()
+                ExitCode = exitCode,
+                StandardOutput = stdout,
+                StandardError = stderr
             };
         }
 

@@ -15,5 +15,8 @@ namespace BootToOS.Security
         public static string ShutdownExe => Path.Combine(SystemDir, "shutdown.exe");
         public static string ScExe => Path.Combine(SystemDir, "sc.exe");
         public static string ManageBdeExe => Path.Combine(SystemDir, "manage-bde.exe");
+        public static string ExplorerExe => Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+            "explorer.exe");
     }
 }

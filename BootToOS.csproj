@@ -8,14 +8,18 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>BootToOS</AssemblyName>
     <RootNamespace>BootToOS</RootNamespace>
-    <Version>2.0.0</Version>
-    <Authors>Omar</Authors>
+    <!-- Version, Authors and Copyright come from Directory.Build.props. -->
     <Product>BootToOS — Instant UEFI Dual-Boot Switcher</Product>
     <ApplicationIcon>BootToOS.ico</ApplicationIcon>
     <StartupObject>BootToOS.Program</StartupObject>
     <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
     <DefaultItemExcludes>$(DefaultItemExcludes);tests\**;installer\**</DefaultItemExcludes>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Language-independent BitLocker status via WMI (Win32_EncryptableVolume). -->
+    <PackageReference Include="System.Management" Version="8.0.0" />
+  </ItemGroup>
 
   <ItemGroup>
     <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">

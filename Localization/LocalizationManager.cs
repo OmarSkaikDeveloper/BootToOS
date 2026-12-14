@@ -1,0 +1,257 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Windows;
+using BootToOS.Security;
+
+namespace BootToOS.Localization
+{
+    /// <summary>
+    /// Bilingual EN/AR localization manager with automatic OS-culture detection and RTL/LTR direction.
+    /// </summary>
+    internal static class LocalizationManager
+    {
+        public static string CurrentLanguage { get; private set; } = "en";
+        public static bool IsArabic => string.Equals(CurrentLanguage, "ar", StringComparison.OrdinalIgnoreCase);
+        public static FlowDirection FlowDirection => IsArabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+
+        public static void Initialize(string? configuredLanguage = null)
+        {
+            string lang = (configuredLanguage ?? ProtectedConfigStore.LoadSettings().Language).ToLowerInvariant();
+            if (lang == "auto")
+            {
+                string osLang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+                CurrentLanguage = string.Equals(osLang, "ar", StringComparison.OrdinalIgnoreCase) ? "ar" : "en";
+            }
+            else
+            {
+                CurrentLanguage = lang == "ar" ? "ar" : "en";
+            }
+        }
+
+        public static string T(string key)
+        {
+            Dictionary<string, string> table = IsArabic ? Arabic : English;
+            if (table.TryGetValue(key, out string? value))
+                return value;
+            return English.TryGetValue(key, out string? fallback) ? fallback : key;
+        }
+
+        public static string Format(string key, params object[] args)
+        {
+            return string.Format(CultureInfo.CurrentCulture, T(key), args);
+        }
+
+        private static readonly Dictionary<string, string> English = new(StringComparer.Ordinal)
+        {
+            ["AppTitle"] = "BootToOS",
+            ["AppSubtitle"] = "Instant UEFI Dual-Boot Switcher",
+            ["WindowTitleMain"] = "BootToOS — Instant UEFI Dual-Boot Switcher",
+            ["SelectTargetTitle"] = "Select Operating System to Boot",
+            ["SelectTargetHint"] = "Choose a UEFI OS below and click Boot to switch for the next restart.",
+            ["Refresh"] = "Refresh",
+            ["Settings"] = "Settings",
+            ["CompatibilityButton"] = "Compatibility",
+            ["BootSelected"] = "Boot Selected OS",
+            ["Cancel"] = "Cancel",
+            ["Close"] = "Close",
+            ["DialogYes"] = "Yes",
+            ["DialogNo"] = "No",
+            ["DialogOk"] = "OK",
+            ["Scanning"] = "Scanning UEFI entries and EFI partitions...",
+            ["NoTargetsFound"] = "No bootable UEFI entries or EFI loaders were found.",
+            ["BadgeRegistered"] = "Registered in UEFI",
+            ["BadgeDiscovered"] = "On EFI Disk (Not in UEFI menu)",
+            ["BadgeCurrentOs"] = "Current Windows",
+            ["BadgePinned"] = "Pinned",
+            ["StatusUefiOk"] = "UEFI Mode",
+            ["StatusBiosUnsupported"] = "Legacy BIOS (Unsupported)",
+            ["StatusSecureBootOn"] = "Secure Boot: ON",
+            ["StatusSecureBootOff"] = "Secure Boot: OFF",
+            ["StatusServiceOn"] = "Lock-Screen Service: Active",
+            ["StatusServiceOff"] = "Lock-Screen Service: Disabled",
+            ["ConfirmCreateEntryTitle"] = "Create UEFI Boot Entry",
+            ["ConfirmCreateEntryBody"] = "'{0}' exists on EFI partition ({1}) but is not yet registered in UEFI NVRAM.\n\nCreate a UEFI entry for '{2}' and reboot into it once?\n\n{3}",
+            ["ConfirmBitLockerWarning"] = "Warning: BitLocker is active on Windows. Make sure you have your BitLocker recovery key backed up before modifying UEFI entries.",
+            ["ConfirmBootTitle"] = "Confirm Reboot",
+            ["ConfirmBootBody"] = "Set next one-time boot to '{0}' and reboot now?",
+            ["BootFailedTitle"] = "Boot Error",
+            ["BootFailedBody"] = "Failed to switch boot target:\n{0}",
+            ["SettingsWindowTitle"] = "BootToOS — Settings & Diagnostics",
+            ["TabSettings"] = "Settings",
+            ["TabDiagnostics"] = "Compatibility & Recovery",
+            ["LanguageLabel"] = "Interface Language",
+            ["LangAuto"] = "Automatic (System Language)",
+            ["LangEnglish"] = "English",
+            ["LangArabic"] = "Arabic (العربية)",
+            ["LockScreenSection"] = "Lock-Screen Quick Switch (Winlogon)",
+            ["EnableLockScreenLabel"] = "Enable Lock-Screen Boot Service (disabled by default)",
+            ["EnableLockScreenWarning"] = "Security notice: Enabling this allows rebooting to another OS from the Windows Lock Screen. On shared PCs, always set a custom PIN below.",
+            ["RequirePinLabel"] = "Require custom PIN on Lock Screen",
+            ["PinPlaceholder"] = "Enter PIN (4–64 chars)",
+            ["PinConfigured"] = "PIN status: Configured",
+            ["PinNotConfigured"] = "PIN status: Not set",
+            ["SetPinButton"] = "Set / Update PIN",
+            ["ClearPinButton"] = "Remove PIN",
+            ["PinTooShort"] = "PIN must be between 4 and 64 characters.",
+            ["PinUpdated"] = "Lock-screen PIN updated securely.",
+            ["PinCleared"] = "Lock-screen PIN removed.",
+            ["ShowAppsLabel"] = "Show open apps warning on Lock Screen (off by default for privacy)",
+            ["ShowAppsAfterPinLabel"] = "Reveal app names/titles only after PIN verification",
+            ["ForceCloseLabel"] = "Allow forced close (/f) of open apps on Lock Screen",
+            ["HotkeyLabel"] = "Lock-Screen Shortcut",
+            ["HotkeyHint"] = "Click the box and press your desired key combination (requires Ctrl, Alt, or Shift + a key).",
+            ["TimeoutLabel"] = "Lock-Screen Dialog Timeout (seconds)",
+            ["PinnedOsLabel"] = "Pinned Default OS (for --boot-pinned)",
+            ["NoPinnedOs"] = "None (always ask)",
+            ["SaveSettings"] = "Save & Apply",
+            ["SettingsSaved"] = "Settings saved and applied.",
+            ["SettingsSaveError"] = "Failed to save settings:\n{0}",
+            ["DiagRunButton"] = "Re-check Compatibility",
+            ["DiagCleanCreated"] = "Remove BootToOS Created Entries",
+            ["DiagCleanConfirm"] = "Remove {0} UEFI entry/entries created by BootToOS? (Windows Boot Manager will not be touched.)",
+            ["DiagCleanDone"] = "Cleanup complete. Removed: {0}.",
+            ["DiagNoCreated"] = "No UEFI entries created by BootToOS are currently tracked.",
+            ["DiagFirmware"] = "Firmware Mode",
+            ["DiagArch"] = "Architecture",
+            ["DiagSecureBoot"] = "Secure Boot",
+            ["DiagBitLocker"] = "BitLocker (OS Drive)",
+            ["DiagFastStartup"] = "Windows Fast Startup",
+            ["DiagService"] = "Lock-Screen Service",
+            ["DiagLastAttempt"] = "Last Boot Target",
+            ["DiagEspCount"] = "Fixed EFI Partitions Found",
+            ["StateEnabled"] = "Enabled",
+            ["StateDisabled"] = "Disabled",
+            ["StateUnknown"] = "Unknown",
+            ["StateServiceRunning"] = "Installed & Running",
+            ["StateServiceStopped"] = "Installed (Stopped)",
+            ["StateServiceNotInstalled"] = "Not Installed",
+            ["LockTitle"] = "BootToOS — Lock Screen Switch",
+            ["LockSubtitle"] = "Choose a target OS to reboot into once.",
+            ["LockPinPrompt"] = "Enter BootToOS PIN to unlock OS switch:",
+            ["LockUnlockButton"] = "Unlock",
+            ["LockPinInvalid"] = "Incorrect PIN.",
+            ["LockLockoutMsg"] = "Too many failed attempts. Locked for {0}s.",
+            ["LockPrivacyNotice"] = "Session check: Another session may be active. Rebooting from the lock screen may close unsaved work.",
+            ["LockAppsWarningTitle"] = "Warning: {0} open app(s) detected in an active session!",
+            ["LockAppsPreview"] = "Preview open apps ({0})",
+            ["LockHideApps"] = "Hide apps list ({0})",
+            ["LockConfirmBoot"] = "Reboot to Selected OS",
+            ["LockCancelCountdown"] = "Cancel ({0}s)",
+            ["LockNoOs"] = "No alternate UEFI OS found.",
+            ["ServiceDisplayName"] = "BootToOS Lock-Screen Service",
+            ["ServiceDescription"] = "Allows authorized UEFI OS switching via hotkey on the Windows lock screen when explicitly enabled.",
+            ["ErrorLegacyBios"] = "Legacy BIOS mode detected. BootToOS requires UEFI mode.",
+            ["ErrorInvalidGuid"] = "Invalid UEFI entry identifier.",
+            ["ErrorUefiBootSet"] = "Failed to set UEFI bootsequence.",
+            ["ErrorNotElevated"] = "Administrator privileges are required.",
+            ["ErrorUnsafeInstallPath"] = "Refused to register service from a user-writable or symlinked path: {0}"
+        };
+
+        private static readonly Dictionary<string, string> Arabic = new(StringComparer.Ordinal)
+        {
+            ["AppTitle"] = "BootToOS",
+            ["AppSubtitle"] = "مبدّل أنظمة الإقلاع السريع (UEFI)",
+            ["WindowTitleMain"] = "BootToOS — مبدّل أنظمة الإقلاع السريع (UEFI)",
+            ["SelectTargetTitle"] = "اختر نظام التشغيل للإقلاع إليه",
+            ["SelectTargetHint"] = "اختر نظام UEFI من القائمة أدناه ثم اضغط إقلاع للتبديل لمرة واحدة.",
+            ["Refresh"] = "تحديث",
+            ["Settings"] = "الإعدادات",
+            ["CompatibilityButton"] = "فحص التوافق",
+            ["BootSelected"] = "إقلاع للنظام المحدد",
+            ["Cancel"] = "إلغاء",
+            ["Close"] = "إغلاق",
+            ["DialogYes"] = "نعم",
+            ["DialogNo"] = "لا",
+            ["DialogOk"] = "حسناً",
+            ["Scanning"] = "جارٍ فحص مدخلات UEFI وأقسام EFI...",
+            ["NoTargetsFound"] = "لم يتم العثور على مدخلات UEFI أو محمّلات EFI صالحة للإقلاع.",
+            ["BadgeRegistered"] = "مسجّل في UEFI",
+            ["BadgeDiscovered"] = "على قرص EFI (غير مسجّل في UEFI)",
+            ["BadgeCurrentOs"] = "ويندوز الحالي",
+            ["BadgePinned"] = "مثبّت كافتراضي",
+            ["StatusUefiOk"] = "وضع UEFI",
+            ["StatusBiosUnsupported"] = "Legacy BIOS (غير مدعوم)",
+            ["StatusSecureBootOn"] = "Secure Boot: مفعّل",
+            ["StatusSecureBootOff"] = "Secure Boot: معطّل",
+            ["StatusServiceOn"] = "خدمة شاشة القفل: مفعّلة",
+            ["StatusServiceOff"] = "خدمة شاشة القفل: معطّلة",
+            ["ConfirmCreateEntryTitle"] = "إنشاء مدخل إقلاع UEFI",
+            ["ConfirmCreateEntryBody"] = "النظام: \u2068{2}\u2069\nالمسار: \u2068{0}\u2069 ({1})\n\nهذا المحمّل موجود على قرص EFI لكنه غير مسجّل بعد في ذاكرة UEFI.\nهل تريد إنشاء مدخل إقلاع له وإعادة التشغيل إليه لمرة واحدة؟\n\n{3}",
+            ["ConfirmBitLockerWarning"] = "تنبيه: تشفير BitLocker مفعّل على ويندوز. تأكد من حفظ مفتاح الاسترداد (Recovery Key) قبل تعديل مدخلات UEFI.",
+            ["ConfirmBootTitle"] = "تأكيد إعادة التشغيل",
+            ["ConfirmBootBody"] = "هل تريد ضبط الإقلاع القادم لمرة واحدة إلى:\n\u2068{0}\u2069\n\nوإعادة التشغيل الآن؟",
+            ["BootFailedTitle"] = "خطأ في الإقلاع",
+            ["BootFailedBody"] = "تعذر تبديل نظام الإقلاع:\n{0}",
+            ["SettingsWindowTitle"] = "BootToOS — الإعدادات والتوافق",
+            ["TabSettings"] = "الإعدادات",
+            ["TabDiagnostics"] = "فحص التوافق والاسترداد",
+            ["LanguageLabel"] = "لغة الواجهة",
+            ["LangAuto"] = "تلقائي (حسب لغة النظام)",
+            ["LangEnglish"] = "English",
+            ["LangArabic"] = "العربية",
+            ["LockScreenSection"] = "التبديل السريع من شاشة القفل (Winlogon)",
+            ["EnableLockScreenLabel"] = "تفعيل خدمة الإقلاع من شاشة القفل (معطّلة افتراضياً)",
+            ["EnableLockScreenWarning"] = "تنبيه أمني: تفعيل هذه الميزة يسمح بإعادة التشغيل لنظام آخر من شاشة القفل. على الأجهزة المشتركة يُنصح بوضع رمز PIN مخصص أدناه.",
+            ["RequirePinLabel"] = "طلب رمز PIN مخصص على شاشة القفل",
+            ["PinPlaceholder"] = "أدخل الرمز (4 إلى 64 حرفاً/رقماً)",
+            ["PinConfigured"] = "حالة الرمز: مضبوط",
+            ["PinNotConfigured"] = "حالة الرمز: غير مضبوط",
+            ["SetPinButton"] = "تعيين / تحديث الرمز",
+            ["ClearPinButton"] = "إزالة الرمز",
+            ["PinTooShort"] = "يجب أن يكون طول الرمز بين 4 و64 خانة.",
+            ["PinUpdated"] = "تم حفظ رمز شاشة القفل وتشفيره بنجاح.",
+            ["PinCleared"] = "تمت إزالة رمز شاشة القفل.",
+            ["ShowAppsLabel"] = "عرض تحذير التطبيقات المفتوحة على شاشة القفل (معطّل افتراضياً للخصوصية)",
+            ["ShowAppsAfterPinLabel"] = "إخفاء أسماء وعناوين التطبيقات حتى إدخال الرمز بنجاح",
+            ["ForceCloseLabel"] = "السماح بالإغلاق القسري (/f) للتطبيقات المفتوحة من شاشة القفل",
+            ["HotkeyLabel"] = "اختصار شاشة القفل",
+            ["HotkeyHint"] = "اضغط داخل المربع ثم اضغط الاختصار المطلوب (يجب وجود Ctrl أو Alt أو Shift مع مفتاح).",
+            ["TimeoutLabel"] = "مهلة إغلاق نافذة شاشة القفل (بالثواني)",
+            ["PinnedOsLabel"] = "النظام الافتراضي المثبّت (لاختصار --boot-pinned)",
+            ["NoPinnedOs"] = "بدون تحديد (اسأل دائماً)",
+            ["SaveSettings"] = "حفظ وتطبيق",
+            ["SettingsSaved"] = "تم حفظ الإعدادات وتطبيقها بنجاح.",
+            ["SettingsSaveError"] = "فشل حفظ الإعدادات:\n{0}",
+            ["DiagRunButton"] = "إعادة فحص التوافق",
+            ["DiagCleanCreated"] = "حذف المدخلات التي أنشأها BootToOS",
+            ["DiagCleanConfirm"] = "هل تريد حذف {0} مدخل/مدخلات UEFI أنشأها BootToOS؟ (لن يتم المساس بمدخل ويندوز.)",
+            ["DiagCleanDone"] = "تم التنظيف. عدد المدخلات المحذوفة: {0}.",
+            ["DiagNoCreated"] = "لا توجد حالياً مدخلات UEFI مسجّلة أنشأها BootToOS.",
+            ["DiagFirmware"] = "نوع الإقلاع (Firmware)",
+            ["DiagArch"] = "المعمارية",
+            ["DiagSecureBoot"] = "الإقلاع الآمن (Secure Boot)",
+            ["DiagBitLocker"] = "تشفير BitLocker",
+            ["DiagFastStartup"] = "التشغيل السريع (Fast Startup)",
+            ["DiagService"] = "خدمة شاشة القفل",
+            ["DiagLastAttempt"] = "آخر محاولة إقلاع",
+            ["DiagEspCount"] = "أقسام EFI الثابتة المكتشفة",
+            ["StateEnabled"] = "مفعّل",
+            ["StateDisabled"] = "معطّل",
+            ["StateUnknown"] = "غير معروف",
+            ["StateServiceRunning"] = "مثبّتة وتعمل",
+            ["StateServiceStopped"] = "مثبّتة (متوقفة)",
+            ["StateServiceNotInstalled"] = "غير مثبّتة",
+            ["LockTitle"] = "BootToOS — تبديل النظام من شاشة القفل",
+            ["LockSubtitle"] = "اختر النظام المطلوب إعادة التشغيل إليه لمرة واحدة.",
+            ["LockPinPrompt"] = "أدخل رمز BootToOS لفتح التبديل:",
+            ["LockUnlockButton"] = "فتح",
+            ["LockPinInvalid"] = "الرمز غير صحيح.",
+            ["LockLockoutMsg"] = "محاولات خاطئة متكررة. تم القفل لمدة {0} ثانية.",
+            ["LockPrivacyNotice"] = "تنبيه جلسة: قد توجد جلسة مفتوحة. إعادة التشغيل من شاشة القفل قد تغلق أعمالاً غير محفوظة.",
+            ["LockAppsWarningTitle"] = "تحذير: تم رصد {0} تطبيق/تطبيقات مفتوحة في جلسة نشطة!",
+            ["LockAppsPreview"] = "معاينة التطبيقات المفتوحة ({0})",
+            ["LockHideApps"] = "إخفاء القائمة ({0})",
+            ["LockConfirmBoot"] = "إعادة التشغيل للنظام المحدد",
+            ["LockCancelCountdown"] = "إلغاء ({0} ث)",
+            ["LockNoOs"] = "لم يتم العثور على نظام UEFI بديل.",
+            ["ServiceDisplayName"] = "BootToOS Lock-Screen Service",
+            ["ServiceDescription"] = "يتيح تبديل نظام الإقلاع عبر UEFI من شاشة قفل ويندوز عند تفعيله من الإعدادات.",
+            ["ErrorLegacyBios"] = "الجهاز يعمل بوضع Legacy BIOS. يتطلب BootToOS وضع UEFI.",
+            ["ErrorInvalidGuid"] = "معرّف مدخل UEFI غير صالح.",
+            ["ErrorUefiBootSet"] = "فشل ضبط تسلسل الإقلاع في UEFI.",
+            ["ErrorNotElevated"] = "مطلوب تشغيل البرنامج بصلاحيات المسؤول.",
+            ["ErrorUnsafeInstallPath"] = "تم رفض تثبيت الخدمة من مسار غير محمي أو قابل للتعديل من المستخدمين العاديين: {0}"
+        };
+    }
+}

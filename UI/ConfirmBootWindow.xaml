@@ -1,0 +1,252 @@
+<Window x:Class="BootToOS.UI.ConfirmBootWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="BootToOS"
+        Width="540"
+        SizeToContent="Height"
+        MaxHeight="680"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="NoResize"
+        WindowStyle="None"
+        AllowsTransparency="False"
+        Background="#1E1E2E"
+        Topmost="True"
+        ShowInTaskbar="False"
+        FontFamily="Segoe UI">
+
+    <Border Background="{StaticResource BgDarkBrush}"
+            BorderBrush="{StaticResource AccentBrush}"
+            BorderThickness="2">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="42"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="76"/>
+            </Grid.RowDefinitions>
+
+            <!-- Title Bar -->
+            <Grid Grid.Row="0" Background="#161622" MouseLeftButtonDown="TitleBar_MouseDown">
+                <TextBlock x:Name="TitleText"
+                           Text="BootToOS"
+                           Foreground="{StaticResource AccentBrush}"
+                           FontSize="14"
+                           FontWeight="Bold"
+                           VerticalAlignment="Center"
+                           Margin="16,0,16,0"/>
+                <Button Content="✕"
+                        HorizontalAlignment="Right"
+                        Width="42" Height="42"
+                        Background="Transparent"
+                        Foreground="#9E9EB8"
+                        BorderThickness="0"
+                        FontSize="14"
+                        Cursor="Hand"
+                        Click="Cancel_Click"/>
+            </Grid>
+
+            <!-- Main Content -->
+            <StackPanel Grid.Row="1" Margin="24,16,24,14">
+                <TextBlock x:Name="HeaderSubtitleText"
+                           Foreground="#C8C8E0"
+                           FontSize="13.5"
+                           TextWrapping="Wrap"
+                           Margin="0,0,0,12"/>
+
+                <!-- Inline Error / Lockout Banner (never blocks with MessageBox on Winlogon) -->
+                <Border x:Name="InlineErrorBanner"
+                        Visibility="Collapsed"
+                        Background="#3E1D26"
+                        BorderBrush="{StaticResource DangerBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="12,8"
+                        Margin="0,0,0,12">
+                    <TextBlock x:Name="InlineErrorText"
+                               Foreground="#FFD5DC"
+                               FontSize="12.5"
+                               TextWrapping="Wrap"/>
+                </Border>
+
+                <!-- PIN Gate Panel -->
+                <StackPanel x:Name="PinGatePanel" Visibility="Collapsed" Margin="0,4,0,8">
+                    <TextBlock x:Name="PinPromptText"
+                               Foreground="White"
+                               FontSize="13.5"
+                               FontWeight="SemiBold"
+                               Margin="0,0,0,8"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <PasswordBox x:Name="PinInputBox"
+                                     Grid.Column="0"
+                                     Height="38"
+                                     Padding="10,7"
+                                     FontSize="14"
+                                     Background="#2D2D44"
+                                     Foreground="White"
+                                     BorderBrush="{StaticResource AccentBrush}"
+                                     BorderThickness="1"
+                                     ContextMenu="{x:Null}"
+                                     KeyDown="PinInputBox_KeyDown"/>
+                        <Button x:Name="UnlockPinButton"
+                                Grid.Column="2"
+                                Style="{StaticResource ModernButton}"
+                                Background="{StaticResource AccentBrush}"
+                                Foreground="#141420"
+                                Padding="18,8"
+                                Click="UnlockPin_Click"/>
+                    </Grid>
+                </StackPanel>
+
+                <!-- Unlocked OS Selection & Warnings -->
+                <StackPanel x:Name="ActionPanel">
+                    <ListBox x:Name="OsTargetsList"
+                             MaxHeight="190"
+                             Background="#252538"
+                             BorderBrush="#3D3D5C"
+                             BorderThickness="1"
+                             Margin="0,0,0,10"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                <Setter Property="Padding" Value="10,8"/>
+                                <Setter Property="Margin" Value="2"/>
+                                <Setter Property="Foreground" Value="White"/>
+                                <Setter Property="Background" Value="Transparent"/>
+                                <Style.Triggers>
+                                    <Trigger Property="IsSelected" Value="True">
+                                        <Setter Property="Background" Value="#1E4B66"/>
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="{Binding DisplayName}"
+                                                   FlowDirection="LeftToRight"
+                                                   HorizontalAlignment="Left"
+                                                   Foreground="White"
+                                                   FontSize="13.5"
+                                                   FontWeight="SemiBold"/>
+                                        <TextBlock Text="{Binding SourceSummary}"
+                                                   FlowDirection="LeftToRight"
+                                                   HorizontalAlignment="Left"
+                                                   Foreground="#9EB0C8"
+                                                   FontSize="11"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1"
+                                               Text="{Binding StatusBadge}"
+                                               Foreground="{StaticResource AccentBrush}"
+                                               FontSize="11"
+                                               VerticalAlignment="Center"
+                                               Margin="8,0,0,0"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <!-- Generic privacy-safe notice (when open apps preview is disabled) -->
+                    <Border x:Name="PrivacyNoticeBox"
+                            Visibility="Collapsed"
+                            Background="#2A2738"
+                            BorderBrush="#5B527A"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="10,8"
+                            Margin="0,2,0,0">
+                        <TextBlock x:Name="PrivacyNoticeText"
+                                   Foreground="#D6D3EB"
+                                   FontSize="12"
+                                   TextWrapping="Wrap"/>
+                    </Border>
+
+                    <!-- Opt-in Open Apps Warning -->
+                    <Border x:Name="SessionWarningBox"
+                            Visibility="Collapsed"
+                            Background="#3A1D28"
+                            BorderBrush="{StaticResource DangerBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="12,10"
+                            Margin="0,6,0,0">
+                        <StackPanel>
+                            <TextBlock x:Name="SessionWarningTitleText"
+                                       Foreground="{StaticResource WarningBrush}"
+                                       FontSize="13"
+                                       FontWeight="Bold"
+                                       TextWrapping="Wrap"/>
+
+                            <Button x:Name="ToggleAppsListButton"
+                                    Margin="0,8,0,0"
+                                    Padding="10,5"
+                                    Background="#4E2635"
+                                    Foreground="White"
+                                    BorderBrush="#A63A50"
+                                    BorderThickness="1"
+                                    FontSize="12"
+                                    Cursor="Hand"
+                                    HorizontalAlignment="Left"
+                                    Click="ToggleAppsList_Click"/>
+
+                            <ListBox x:Name="OpenAppsListBox"
+                                     Visibility="Collapsed"
+                                     MaxHeight="135"
+                                     Background="#1E1826"
+                                     BorderBrush="#6E2E3E"
+                                     BorderThickness="1"
+                                     Margin="0,8,0,0"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="4,3">
+                                            <TextBlock Text="{Binding DisplayName}"
+                                                       Foreground="White"
+                                                       FontSize="12"
+                                                       FontWeight="SemiBold"/>
+                                            <TextBlock Text="{Binding WindowTitle}"
+                                                       Foreground="{StaticResource AccentBrush}"
+                                                       FontSize="11"
+                                                       TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+
+            <!-- Footer Buttons -->
+            <Grid Grid.Row="2" Margin="24,0,24,18">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="14"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <Button Grid.Column="0"
+                        x:Name="ConfirmButton"
+                        Background="{StaticResource SuccessBrush}"
+                        Style="{StaticResource ModernButton}"
+                        Click="Confirm_Click"/>
+
+                <Button Grid.Column="2"
+                        x:Name="CancelButton"
+                        Background="{StaticResource DangerBrush}"
+                        Style="{StaticResource ModernButton}"
+                        Click="Cancel_Click"/>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

@@ -5,6 +5,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Security
+- The Lock-Screen switch now always requires a BootToOS PIN. It cannot be enabled without one, and if the PIN is missing or cannot be read the Lock Screen stays locked instead of opening.
+- From the Lock Screen only OS entries already registered in UEFI can be chosen. New firmware entries are no longer created there.
+- Open app names and window titles on the Lock Screen are shown only after the PIN is entered.
+- New PINs need at least 6 characters, and Settings warns against reusing a Windows or bank PIN. Existing shorter PINs keep working.
+
+### Upgrade note
+- If you used the Lock-Screen switch without a PIN, it now shows a message instead of the OS list. Open BootToOS Settings, set a PIN and save.
+
 ## [2.1.0] - 2026-12-15
 
 ### Added

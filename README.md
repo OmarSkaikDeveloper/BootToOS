@@ -44,13 +44,14 @@ Requirements: Windows 10/11 x64 booted in **UEFI** mode (Legacy BIOS is not supp
 
 - **Safe by default:** Opening `BootToOS` never auto-reboots; the countdown closes the app safely when it reaches zero.
 - **Lock-Screen Service is opt-in (disabled by default):** No `LocalSystem` background service runs unless you explicitly enable it in Settings.
-- **Optional Lock-Screen PIN + Brute-Force Lockout:** Protected in `HKLM\SOFTWARE\BootToOS\Security` (readable/writable only by `SYSTEM` and `Administrators`) using PBKDF2-SHA256 (`120,000` iterations) with persistent lockout after repeated failed attempts.
-- **Lock-Screen Privacy:** Open application names and window titles are **hidden by default** on the lock screen unless explicitly enabled in Settings.
+- **Mandatory Lock-Screen PIN + Brute-Force Lockout:** The lock-screen switch cannot be enabled without a BootToOS PIN (at least 6 characters). It is stored in `HKLM\SOFTWARE\BootToOS\Security` (readable/writable only by `SYSTEM` and `Administrators`) using PBKDF2-SHA256 (`120,000` iterations), with persistent lockout after repeated failed attempts. If the PIN is missing or cannot be read, the lock-screen switch stays locked.
+- **Lock-Screen Limits:** From the lock screen you can only choose OS entries that are already registered in UEFI. New firmware entries can only be created from the app while signed in to Windows.
+- **Lock-Screen Privacy:** Open application names and window titles are **hidden by default**, and even when enabled they appear only after the PIN is entered.
 - **Multi-Disk & Language-Independent Discovery:** Reads native UEFI `BootOrder`/`BootXXXX` NVRAM structures alongside `bcdedit` and scans fixed non-USB GPT EFI System Partitions (`PE/COFF` validated `EFI_APPLICATION` binaries).
 - **Pre-Flight Compatibility Check:** Reports UEFI vs Legacy BIOS, Secure Boot state, BitLocker recovery key warning, Fast Startup, and lets you cleanly remove any UEFI entries created by `BootToOS`.
 
 > [!IMPORTANT]
-> If you enable the lock-screen hotkey, also enable **Require PIN**. Without a PIN, anyone with physical access to your locked PC can restart it into another OS.
+> Use a new PIN for BootToOS. Do not reuse your Windows password, Windows PIN or bank card PIN.
 
 ## Uninstall
 

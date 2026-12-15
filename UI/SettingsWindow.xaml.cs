@@ -72,11 +72,11 @@ namespace BootToOS.UI
             LockScreenSectionTitle.Text = LocalizationManager.T("LockScreenSection");
             EnableLockScreenCheck.Content = LocalizationManager.T("EnableLockScreenLabel");
             EnableLockScreenWarningText.Text = LocalizationManager.T("EnableLockScreenWarning");
-            RequirePinCheck.Content = LocalizationManager.T("RequirePinLabel");
+            PinRequiredText.Text = LocalizationManager.T("PinRequiredLabel");
+            PinReuseWarningText.Text = LocalizationManager.T("PinReuseWarning");
             SetPinButton.Content = LocalizationManager.T("SetPinButton");
             ClearPinButton.Content = LocalizationManager.T("ClearPinButton");
             ShowAppsCheck.Content = LocalizationManager.T("ShowAppsLabel");
-            ShowAppsAfterPinCheck.Content = LocalizationManager.T("ShowAppsAfterPinLabel");
             ForceCloseCheck.Content = LocalizationManager.T("ForceCloseLabel");
             HotkeyLabel.Text = LocalizationManager.T("HotkeyLabel");
             HotkeyHintText.Text = LocalizationManager.T("HotkeyHint");
@@ -87,7 +87,8 @@ namespace BootToOS.UI
             FeedbackSectionTitle.Text = LocalizationManager.T("FeedbackSection");
             FeedbackHintText.Text = LocalizationManager.T("FeedbackHint");
             ReportBugButton.Content = LocalizationManager.T("ReportBugButton");
-            ReportSecurityButton.Content = LocalizationManager.T("ReportSecurityButton");            SaveButton.Content = LocalizationManager.T("SaveSettings");
+            ReportSecurityButton.Content = LocalizationManager.T("ReportSecurityButton");
+            SaveButton.Content = LocalizationManager.T("SaveSettings");
             CancelButton.Content = LocalizationManager.T("Cancel");
         }
 
@@ -104,9 +105,7 @@ namespace BootToOS.UI
                 ?? ((ComboItem[])LanguageCombo.ItemsSource)[0];
 
             EnableLockScreenCheck.IsChecked = _settings.LockScreenEnabled;
-            RequirePinCheck.IsChecked = _settings.RequirePinOnLockScreen;
             ShowAppsCheck.IsChecked = _settings.ShowOpenAppsOnLockScreen;
-            ShowAppsAfterPinCheck.IsChecked = _settings.ShowAppsOnlyAfterPin;
             ForceCloseCheck.IsChecked = _settings.ForceCloseAppsOnLockScreen;
 
             HotkeyCaptureBox.Text = HotkeyFormatter.Format(_hotkeyMods, _hotkeyVk);
@@ -146,11 +145,9 @@ namespace BootToOS.UI
         private void UpdateLockScreenSubControls()
         {
             bool enabled = EnableLockScreenCheck.IsChecked == true;
-            RequirePinCheck.IsEnabled = enabled;
             NewPinBox.IsEnabled = enabled;
             SetPinButton.IsEnabled = enabled;
             ShowAppsCheck.IsEnabled = enabled;
-            ShowAppsAfterPinCheck.IsEnabled = enabled;
             ForceCloseCheck.IsEnabled = enabled;
             HotkeyCaptureBox.IsEnabled = enabled;
             TimeoutTextBox.IsEnabled = enabled;
@@ -159,7 +156,7 @@ namespace BootToOS.UI
         private void SetPinButton_Click(object sender, RoutedEventArgs e)
         {
             string pin = NewPinBox.Password;
-            if (string.IsNullOrEmpty(pin) || pin.Length < PinSecurity.MinPinLength || pin.Length > PinSecurity.MaxPinLength)
+            if (!PinSecurity.IsAcceptableNewPin(pin))
             {
                 DarkDialogWindow.Info(this, "BootToOS", LocalizationManager.T("PinTooShort"), isError: true);
                 return;
@@ -169,7 +166,6 @@ namespace BootToOS.UI
             {
                 ProtectedConfigStore.SetPin(pin);
                 NewPinBox.Clear();
-                RequirePinCheck.IsChecked = true;
                 UpdatePinStatusLabel();
                 DarkDialogWindow.Info(this, "BootToOS", LocalizationManager.T("PinUpdated"));
             }
@@ -182,9 +178,12 @@ namespace BootToOS.UI
         private void ClearPinButton_Click(object sender, RoutedEventArgs e)
         {
             ProtectedConfigStore.ClearPin();
-            RequirePinCheck.IsChecked = false;
             UpdatePinStatusLabel();
-            DarkDialogWindow.Info(this, "BootToOS", LocalizationManager.T("PinCleared"));
+
+            // Without a PIN the Lock Screen stays locked anyway; untick the feature so Save turns it off cleanly.
+            bool wasEnabled = EnableLockScreenCheck.IsChecked == true;
+            EnableLockScreenCheck.IsChecked = false;
+            DarkDialogWindow.Info(this, "BootToOS", LocalizationManager.T(wasEnabled ? "PinClearedLockOff" : "PinCleared"));
         }
 
         private void HotkeyCaptureBox_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -310,11 +309,9 @@ namespace BootToOS.UI
             try
             {
                 bool enableLockScreen = EnableLockScreenCheck.IsChecked == true;
-                bool requirePin = RequirePinCheck.IsChecked == true;
-
-                if (enableLockScreen && requirePin && !ProtectedConfigStore.HasConfiguredPin())
+                if (enableLockScreen && !ProtectedConfigStore.HasConfiguredPin())
                 {
-                    DarkDialogWindow.Info(this, "BootToOS", LocalizationManager.T("PinNotConfigured"), isError: true);
+                    DarkDialogWindow.Info(this, "BootToOS", LocalizationManager.T("LockScreenNeedsPin"), isError: true);
                     return;
                 }
 
@@ -324,9 +321,9 @@ namespace BootToOS.UI
 
                 _settings.Language = (LanguageCombo.SelectedItem as ComboItem)?.Value ?? "auto";
                 _settings.LockScreenEnabled = enableLockScreen;
-                _settings.RequirePinOnLockScreen = requirePin;
+                _settings.RequirePinOnLockScreen = true;
                 _settings.ShowOpenAppsOnLockScreen = ShowAppsCheck.IsChecked == true;
-                _settings.ShowAppsOnlyAfterPin = ShowAppsAfterPinCheck.IsChecked == true;
+                _settings.ShowAppsOnlyAfterPin = true;
                 _settings.ForceCloseAppsOnLockScreen = ForceCloseCheck.IsChecked == true;
                 _settings.HotkeyModifiers = _hotkeyMods;
                 _settings.HotkeyVirtualKey = _hotkeyVk;

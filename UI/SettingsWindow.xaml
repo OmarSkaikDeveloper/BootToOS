@@ -122,8 +122,13 @@
                                                TextWrapping="Wrap"
                                                Margin="20,4,0,10"/>
 
-                                    <CheckBox x:Name="RequirePinCheck" Foreground="White" Margin="0,2,0,6"/>
-                                    <TextBlock x:Name="PinStatusText" Foreground="#9EE0FF" FontSize="11.5" Margin="20,0,0,6"/>
+                                    <TextBlock x:Name="PinRequiredText" Foreground="White" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,2,0,4"/>
+                                    <TextBlock x:Name="PinStatusText" Foreground="#9EE0FF" FontSize="11.5" Margin="20,0,0,4"/>
+                                    <TextBlock x:Name="PinReuseWarningText"
+                                               Foreground="{StaticResource WarningBrush}"
+                                               FontSize="11.5"
+                                               TextWrapping="Wrap"
+                                               Margin="20,0,0,6"/>
                                     <Grid Margin="20,0,0,10">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
@@ -158,8 +163,7 @@
                                                 Click="ClearPinButton_Click"/>
                                     </Grid>
 
-                                    <CheckBox x:Name="ShowAppsCheck" Foreground="White" Margin="0,4,0,6"/>
-                                    <CheckBox x:Name="ShowAppsAfterPinCheck" Foreground="#D4D4EA" Margin="20,0,0,8"/>
+                                    <CheckBox x:Name="ShowAppsCheck" Foreground="White" Margin="0,4,0,8"/>
                                     <CheckBox x:Name="ForceCloseCheck" Foreground="White" Margin="0,2,0,10"/>
 
                                     <Grid Margin="0,2,0,0">

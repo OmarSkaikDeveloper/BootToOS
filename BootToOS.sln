@@ -1,0 +1,33 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BootToOS", "BootToOS.csproj", "{A2966115-E8EC-40B7-8BAC-A262BFAB4F40}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{38B7FC6F-7EC9-4748-BE48-B9CD59DE5901}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BootToOS.Tests", "tests\BootToOS.Tests\BootToOS.Tests.csproj", "{71943436-EDE8-4066-87CB-64C5FA789494}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{A2966115-E8EC-40B7-8BAC-A262BFAB4F40}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A2966115-E8EC-40B7-8BAC-A262BFAB4F40}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A2966115-E8EC-40B7-8BAC-A262BFAB4F40}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A2966115-E8EC-40B7-8BAC-A262BFAB4F40}.Release|Any CPU.Build.0 = Release|Any CPU
+		{71943436-EDE8-4066-87CB-64C5FA789494}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{71943436-EDE8-4066-87CB-64C5FA789494}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{71943436-EDE8-4066-87CB-64C5FA789494}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{71943436-EDE8-4066-87CB-64C5FA789494}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{71943436-EDE8-4066-87CB-64C5FA789494} = {38B7FC6F-7EC9-4748-BE48-B9CD59DE5901}
+	EndGlobalSection
+EndGlobal

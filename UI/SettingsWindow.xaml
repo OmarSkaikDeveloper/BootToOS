@@ -270,6 +270,36 @@
                                         Padding="16,10"
                                         Click="DiagCleanCreatedButton_Click"/>
                             </StackPanel>
+
+                            <!-- Feedback / Reporting -->
+                            <Border Background="#2B2B44" BorderBrush="#414166" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,14,0,0">
+                                <StackPanel>
+                                    <TextBlock x:Name="FeedbackSectionTitle"
+                                               Foreground="{StaticResource AccentBrush}"
+                                               FontSize="13.5"
+                                               FontWeight="Bold"
+                                               Margin="0,0,0,4"/>
+                                    <TextBlock x:Name="FeedbackHintText"
+                                               Foreground="#9E9EB8"
+                                               FontSize="11.5"
+                                               TextWrapping="Wrap"
+                                               Margin="0,0,0,10"/>
+                                    <WrapPanel>
+                                        <Button x:Name="ReportBugButton"
+                                                Style="{StaticResource ModernButton}"
+                                                Background="#0088CC"
+                                                Padding="14,8"
+                                                Margin="0,0,10,6"
+                                                Click="ReportBugButton_Click"/>
+                                        <Button x:Name="ReportSecurityButton"
+                                                Style="{StaticResource ModernButton}"
+                                                Background="#6E2E3E"
+                                                Padding="14,8"
+                                                Margin="0,0,10,6"
+                                                Click="ReportSecurityButton_Click"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
                     </ScrollViewer>
                 </TabItem>

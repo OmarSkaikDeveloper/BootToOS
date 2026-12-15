@@ -1,0 +1,85 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build
+        run: dotnet build BootToOS.sln -c Release
+
+      - name: Test
+        run: dotnet test BootToOS.sln -c Release --no-build --logger "console;verbosity=normal"
+
+  release:
+    # Runs only when a version tag such as v2.1.0 is pushed.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Check tag matches Directory.Build.props
+        shell: pwsh
+        run: |
+          [xml]$props = Get-Content Directory.Build.props
+          $version = ($props.Project.PropertyGroup | Where-Object { $_.Version }).Version
+          $tag = "${{ github.ref_name }}".TrimStart('v')
+          if ($version -ne $tag) {
+            Write-Error "Tag v$tag does not match <Version>$version</Version> in Directory.Build.props."
+            exit 1
+          }
+          "VERSION=$version" >> $env:GITHUB_ENV
+
+      - name: Publish self-contained build
+        run: dotnet publish BootToOS.csproj -c Release -r win-x64 --self-contained true
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DMyAppVersion=$env:VERSION" installer\BootToOS.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Create checksum
+        shell: pwsh
+        run: |
+          $file = "installer\Output\BootToOS-Setup-$env:VERSION.exe"
+          $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
+          "$hash  BootToOS-Setup-$env:VERSION.exe" | Out-File -Encoding ascii "$file.sha256"
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $notes = "See [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md) for details.`n`nSHA-256 checksum is attached as ``.sha256``."
+          gh release create "${{ github.ref_name }}" `
+            "installer\Output\BootToOS-Setup-$env:VERSION.exe" `
+            "installer\Output\BootToOS-Setup-$env:VERSION.exe.sha256" `
+            --title "BootToOS $env:VERSION" `
+            --notes "$notes" `
+            --generate-notes

@@ -1,0 +1,48 @@
+name: Bug report
+description: Something does not work as expected.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! **Security problems must not be reported here** — see [SECURITY.md](https://github.com/OmarSkaikDeveloper/BootToOS/blob/main/SECURITY.md).
+        Tip: use **Settings → Report a problem** inside BootToOS to fill in the system details automatically.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open BootToOS
+        2. Select ...
+        3. ...
+  - type: input
+    id: target
+    attributes:
+      label: Target OS / boot loader
+      placeholder: FydeOS, rEFInd, Ubuntu (shimx64.efi), ...
+  - type: textarea
+    id: system
+    attributes:
+      label: System details
+      description: Filled in automatically when reporting from the app.
+      placeholder: |
+        BootToOS version:
+        Windows version:
+        Firmware: UEFI / Legacy
+        Secure Boot:
+        Laptop / PC model:
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log (optional)
+      description: Relevant lines from `C:\ProgramData\BootToOS\boottoos.log`. Remove anything private first.
+      render: text

@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-15
+
 ### Added
 - MIT license, security policy, changelog and GitHub issue templates.
 - Arabic README (`README.ar.md`).
@@ -25,5 +27,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Initial public release.
 
-[Unreleased]: https://github.com/OmarSkaikDeveloper/BootToOS/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/OmarSkaikDeveloper/BootToOS/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/OmarSkaikDeveloper/BootToOS/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/OmarSkaikDeveloper/BootToOS/releases/tag/v2.0.0

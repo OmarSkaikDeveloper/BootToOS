@@ -5,12 +5,12 @@
     and the GitHub Actions release workflow checks that it matches the pushed tag.
   -->
   <PropertyGroup>
-    <Version>2.0.0</Version>
+    <Version>2.1.0</Version>
     <Authors>Omar Skaik</Authors>
     <Copyright>Copyright (c) 2026 Omar Skaik</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/OmarSkaikDeveloper/BootToOS</RepositoryUrl>
-    <!-- Keep ProductVersion as "2.0.0" (without "+<commit hash>") so the installer and About text stay clean. -->
+    <!-- Keep ProductVersion as "2.1.0" (without "+<commit hash>") so the installer and About text stay clean. -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 </Project>

@@ -31,6 +31,80 @@ namespace BootToOS.Tests
         public void ShortPinThrows()
         {
             Assert.Throws<ArgumentException>(() => PinSecurity.HashPin("123"));
+            Assert.Throws<ArgumentException>(() => PinSecurity.HashPin("12345"));
+        }
+
+        [Theory]
+        [InlineData(null, false)]
+        [InlineData("", false)]
+        [InlineData("1234", false)]
+        [InlineData("12345", false)]
+        [InlineData("123456", true)]
+        public void NewPinNeedsSixCharacters(string? pin, bool expected)
+        {
+            Assert.Equal(expected, PinSecurity.IsAcceptableNewPin(pin));
+        }
+
+        [Fact]
+        public void OldFourDigitPinStillVerifies()
+        {
+            // Simulates a PIN stored by an older version that allowed 4 characters.
+            byte[] salt = new byte[PinSecurity.SaltSizeBytes];
+            byte[] hash = System.Security.Cryptography.Rfc2898DeriveBytes.Pbkdf2(
+                "1234", salt, PinSecurity.Iterations,
+                System.Security.Cryptography.HashAlgorithmName.SHA256, PinSecurity.HashSizeBytes);
+
+            Assert.True(PinSecurity.VerifyPin("1234", Convert.ToBase64String(hash), Convert.ToBase64String(salt)));
+        }
+    }
+
+    public class LockScreenPolicyTests
+    {
+        [Theory]
+        [InlineData((int)PinState.Set, true)]
+        [InlineData((int)PinState.NotSet, false)]
+        [InlineData((int)PinState.Unreadable, false)]
+        public void LockScreenFailsClosedWithoutReadablePin(int state, bool expected)
+        {
+            Assert.Equal(expected, LockScreenPolicy.CanUnlockWithPin((PinState)state));
+        }
+
+        [Fact]
+        public void OnlyRegisteredNonWindowsTargetsAreOffered()
+        {
+            var targets = new[]
+            {
+                new BootTarget { Id = "windows", IsRegisteredInUefi = true, IsCurrentWindows = true },
+                new BootTarget { Id = "fydeos", IsRegisteredInUefi = true },
+                new BootTarget { Id = "esp:unregistered", IsRegisteredInUefi = false }
+            };
+
+            List<BootTarget> offered = LockScreenPolicy.FilterTargets(targets);
+
+            Assert.Single(offered);
+            Assert.Equal("fydeos", offered[0].Id);
+        }
+
+        [Fact]
+        public void NoFallbackToWindowsWhenNothingElseIsRegistered()
+        {
+            var targets = new[]
+            {
+                new BootTarget { Id = "windows", IsRegisteredInUefi = true, IsCurrentWindows = true },
+                new BootTarget { Id = "esp:unregistered", IsRegisteredInUefi = false }
+            };
+
+            Assert.Empty(LockScreenPolicy.FilterTargets(targets));
+        }
+
+        [Theory]
+        [InlineData(false, false, false)]
+        [InlineData(false, true, false)]
+        [InlineData(true, false, false)]
+        [InlineData(true, true, true)]
+        public void OpenAppsShownOnlyAfterPin(bool settingEnabled, bool pinVerified, bool expected)
+        {
+            Assert.Equal(expected, LockScreenPolicy.CanShowOpenApps(settingEnabled, pinVerified));
         }
 
         [Theory]

@@ -8,13 +8,22 @@ using Microsoft.Win32;
 
 namespace BootToOS.Security
 {
+    internal enum PinState
+    {
+        NotSet,
+        Set,
+        Unreadable
+    }
+
     internal sealed class BootSettings
     {
         public string Language { get; set; } = "auto"; // auto | en | ar
         public bool LockScreenEnabled { get; set; } = false;
         public bool ShowOpenAppsOnLockScreen { get; set; } = false;
+        // Kept only so older registry values still load. The Lock Screen now always requires
+        // the PIN and always hides open apps until it is entered (see LockScreenPolicy).
         public bool ShowAppsOnlyAfterPin { get; set; } = true;
-        public bool RequirePinOnLockScreen { get; set; } = false;
+        public bool RequirePinOnLockScreen { get; set; } = true;
         public bool ForceCloseAppsOnLockScreen { get; set; } = false;
         public uint HotkeyModifiers { get; set; } = 0x0001 | 0x0002 | 0x0004; // Alt + Ctrl + Shift
         public uint HotkeyVirtualKey { get; set; } = 0x4F; // 'O'
@@ -146,18 +155,32 @@ namespace BootToOS.Security
             SaveSettings(settings);
         }
 
-        public static bool HasConfiguredPin()
+        public static bool HasConfiguredPin() => GetPinState() == PinState.Set;
+
+        /// <summary>
+        /// Distinguishes "no PIN was ever set" from "the PIN could not be read", so callers can fail closed.
+        /// </summary>
+        public static PinState GetPinState()
         {
             try
             {
                 using RegistryKey? key = Registry.LocalMachine.OpenSubKey(SecuritySubKey, writable: false);
-                string? hash = key?.GetValue("PinHash") as string;
-                string? salt = key?.GetValue("PinSalt") as string;
-                return !string.IsNullOrWhiteSpace(hash) && !string.IsNullOrWhiteSpace(salt);
+                if (key == null)
+                    return PinState.NotSet;
+
+                object? rawHash = key.GetValue("PinHash");
+                object? rawSalt = key.GetValue("PinSalt");
+                if (rawHash == null && rawSalt == null)
+                    return PinState.NotSet;
+
+                return rawHash is string hash && rawSalt is string salt &&
+                       !string.IsNullOrWhiteSpace(hash) && !string.IsNullOrWhiteSpace(salt)
+                    ? PinState.Set
+                    : PinState.Unreadable;
             }
             catch
             {
-                return false;
+                return PinState.Unreadable;
             }
         }
 

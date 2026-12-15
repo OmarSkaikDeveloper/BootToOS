@@ -18,7 +18,7 @@
 
   <ItemGroup>
     <!-- Language-independent BitLocker status via WMI (Win32_EncryptableVolume). -->
-    <PackageReference Include="System.Management" Version="8.0.0" />
+    <PackageReference Include="System.Management" Version="11.0.1" />
   </ItemGroup>
 
   <ItemGroup>

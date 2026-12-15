@@ -11,12 +11,19 @@ namespace BootToOS.Security
         public const int Iterations = 120_000;
         public const int SaltSizeBytes = 16;
         public const int HashSizeBytes = 32;
-        public const int MinPinLength = 4;
+        // New PINs need at least 6 characters. PINs set by older versions (4–5 characters) keep working,
+        // because the length is only enforced when a PIN is set, not when it is verified.
+        public const int MinPinLength = 6;
         public const int MaxPinLength = 64;
+
+        public static bool IsAcceptableNewPin(string? pin)
+        {
+            return !string.IsNullOrEmpty(pin) && pin.Length >= MinPinLength && pin.Length <= MaxPinLength;
+        }
 
         public static (string HashBase64, string SaltBase64) HashPin(string pin)
         {
-            if (string.IsNullOrEmpty(pin) || pin.Length < MinPinLength || pin.Length > MaxPinLength)
+            if (!IsAcceptableNewPin(pin))
                 throw new ArgumentException($"PIN length must be between {MinPinLength} and {MaxPinLength} characters.");
 
             byte[] salt = RandomNumberGenerator.GetBytes(SaltSizeBytes);

@@ -26,7 +26,7 @@ namespace BootToOS.UI
         private readonly DispatcherTimer _autoCloseTimer;
         private int _secondsRemaining;
         private bool _actionTaken;
-        private bool _pinRequired;
+        private readonly bool _pinAvailable;
         private bool _pinVerified;
         private bool _isAppsExpanded;
         private int _openAppsCount;
@@ -41,19 +41,23 @@ namespace BootToOS.UI
             _secondsRemaining = Math.Clamp(_settings.DialogTimeoutSeconds, 10, 120);
             ApplyLocalizedLabels();
 
-            _pinRequired = _settings.RequirePinOnLockScreen && ProtectedConfigStore.HasConfiguredPin();
-            _pinVerified = !_pinRequired;
+            // The PIN is always required here. If it is missing or cannot be read, stay locked (fail closed).
+            _pinVerified = false;
+            ActionPanel.Visibility = Visibility.Collapsed;
+            ConfirmButton.IsEnabled = false;
 
-            if (_pinRequired)
+            PinState pinState = ProtectedConfigStore.GetPinState();
+            _pinAvailable = LockScreenPolicy.CanUnlockWithPin(pinState);
+            if (_pinAvailable)
             {
-                ActionPanel.Visibility = Visibility.Collapsed;
                 PinGatePanel.Visibility = Visibility.Visible;
-                ConfirmButton.IsEnabled = false;
                 UpdateLockoutBanner();
             }
             else
             {
-                LoadUnlockedState();
+                PinGatePanel.Visibility = Visibility.Collapsed;
+                ShowInlineError(LocalizationManager.T(
+                    pinState == PinState.NotSet ? "LockPinMissing" : "LockPinUnreadable"));
             }
 
             _autoCloseTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -64,7 +68,7 @@ namespace BootToOS.UI
             {
                 RecenterOnPrimaryScreen();
                 Activate();
-                if (_pinRequired)
+                if (_pinAvailable)
                     PinInputBox.Focus();
                 else
                     CancelButton.Focus();
@@ -85,13 +89,14 @@ namespace BootToOS.UI
 
         private void LoadUnlockedState()
         {
+            if (!_pinVerified)
+                return;
+
             PinGatePanel.Visibility = Visibility.Collapsed;
             ActionPanel.Visibility = Visibility.Visible;
 
             IReadOnlyList<BootTarget> allTargets = BootManager.DiscoverAllTargets(out _);
-            List<BootTarget> candidates = allTargets.Where(t => !t.IsCurrentWindows).ToList();
-            if (candidates.Count == 0)
-                candidates = allTargets.ToList();
+            List<BootTarget> candidates = LockScreenPolicy.FilterTargets(allTargets);
 
             List<LockTargetViewModel> items = candidates
                 .Select(t => new LockTargetViewModel { Target = t })
@@ -119,8 +124,7 @@ namespace BootToOS.UI
 
         private void LoadSessionPrivacyState()
         {
-            bool canShowDetails = _settings.ShowOpenAppsOnLockScreen &&
-                                  (!_pinRequired || !_settings.ShowAppsOnlyAfterPin || _pinVerified);
+            bool canShowDetails = LockScreenPolicy.CanShowOpenApps(_settings.ShowOpenAppsOnLockScreen, _pinVerified);
 
             if (canShowDetails)
             {
@@ -184,7 +188,7 @@ namespace BootToOS.UI
 
         private void AttemptPinUnlock()
         {
-            if (UpdateLockoutBanner())
+            if (!_pinAvailable || UpdateLockoutBanner())
                 return;
 
             string candidate = PinInputBox.Password;
@@ -228,10 +232,10 @@ namespace BootToOS.UI
 
         private void Confirm_Click(object sender, RoutedEventArgs e)
         {
-            if (_actionTaken || (_pinRequired && !_pinVerified))
+            if (_actionTaken || !_pinVerified)
                 return;
 
-            if (OsTargetsList.SelectedItem is not LockTargetViewModel vm)
+            if (OsTargetsList.SelectedItem is not LockTargetViewModel vm || !vm.Target.IsRegisteredInUefi)
                 return;
 
             _actionTaken = true;
@@ -240,7 +244,7 @@ namespace BootToOS.UI
 
             if (!BootManager.BootToTarget(
                 vm.Target,
-                allowCreateEntry: true,
+                allowCreateEntry: false, // never write new firmware entries from the Lock Screen
                 forceCloseApps: _settings.ForceCloseAppsOnLockScreen,
                 out string? error))
             {
@@ -264,7 +268,7 @@ namespace BootToOS.UI
 
         private void AutoCloseTimer_Tick(object? sender, EventArgs e)
         {
-            if (_pinRequired && !_pinVerified)
+            if (_pinAvailable && !_pinVerified)
                 UpdateLockoutBanner();
 
             _secondsRemaining--;

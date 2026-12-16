@@ -15,9 +15,15 @@ namespace BootToOS.Localization
         public static bool IsArabic => string.Equals(CurrentLanguage, "ar", StringComparison.OrdinalIgnoreCase);
         public static FlowDirection FlowDirection => IsArabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
 
+        /// <summary>
+        /// Used only by the screenshot tool (tools/Screenshots) to render both languages
+        /// regardless of the language saved on the machine. Never set by the app itself.
+        /// </summary>
+        internal static string? ForcedLanguage { get; set; }
+
         public static void Initialize(string? configuredLanguage = null)
         {
-            string lang = (configuredLanguage ?? ProtectedConfigStore.LoadSettings().Language).ToLowerInvariant();
+            string lang = (ForcedLanguage ?? configuredLanguage ?? ProtectedConfigStore.LoadSettings().Language).ToLowerInvariant();
             if (lang == "auto")
             {
                 string osLang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;

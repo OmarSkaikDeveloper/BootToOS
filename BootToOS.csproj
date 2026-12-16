@@ -13,8 +13,13 @@
     <ApplicationIcon>BootToOS.ico</ApplicationIcon>
     <StartupObject>BootToOS.Program</StartupObject>
     <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
-    <DefaultItemExcludes>$(DefaultItemExcludes);tests\**;installer\**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests\**;installer\**;tools\**</DefaultItemExcludes>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 256px logo shown in the title bars (taken from BootToOS.ico). -->
+    <Resource Include="Assets\BootToOS.png" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- Language-independent BitLocker status via WMI (Win32_EncryptableVolume). -->
@@ -24,6 +29,9 @@
   <ItemGroup>
     <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
       <_Parameter1>BootToOS.Tests</_Parameter1>
+    </AssemblyAttribute>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
+      <_Parameter1>BootToOS.Screenshots</_Parameter1>
     </AssemblyAttribute>
   </ItemGroup>
 

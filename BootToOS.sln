@@ -9,6 +9,10 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{38B7FC6F
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BootToOS.Tests", "tests\BootToOS.Tests\BootToOS.Tests.csproj", "{71943436-EDE8-4066-87CB-64C5FA789494}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tools", "tools", "{F9EE7162-2AF7-4C8A-8555-056EE11945AC}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BootToOS.Screenshots", "tools\Screenshots\BootToOS.Screenshots.csproj", "{42217725-16EA-47D3-9D59-EF20D6C57DDD}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -26,8 +30,13 @@ Global
 		{71943436-EDE8-4066-87CB-64C5FA789494}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{71943436-EDE8-4066-87CB-64C5FA789494}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{71943436-EDE8-4066-87CB-64C5FA789494}.Release|Any CPU.Build.0 = Release|Any CPU
+		{42217725-16EA-47D3-9D59-EF20D6C57DDD}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{42217725-16EA-47D3-9D59-EF20D6C57DDD}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{42217725-16EA-47D3-9D59-EF20D6C57DDD}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{42217725-16EA-47D3-9D59-EF20D6C57DDD}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{71943436-EDE8-4066-87CB-64C5FA789494} = {38B7FC6F-7EC9-4748-BE48-B9CD59DE5901}
+		{42217725-16EA-47D3-9D59-EF20D6C57DDD} = {F9EE7162-2AF7-4C8A-8555-056EE11945AC}
 	EndGlobalSection
 EndGlobal

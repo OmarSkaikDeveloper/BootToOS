@@ -4,6 +4,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using BootToOS.Boot;
 using BootToOS.Localization;
 using BootToOS.Security;
@@ -19,18 +20,11 @@ namespace BootToOS.UI
             public required bool IsPinned { get; init; }
             public string DisplayName => IsPinned ? $"★ {Target.DisplayName}" : Target.DisplayName;
             public string SourceSummary => Target.SourceSummary;
-
-            public string StatusBadge
-            {
-                get
-                {
-                    if (Target.IsCurrentWindows)
-                        return LocalizationManager.T("BadgeCurrentOs");
-                    if (Target.IsRegisteredInUefi)
-                        return LocalizationManager.T("BadgeRegistered");
-                    return LocalizationManager.T("BadgeDiscovered");
-                }
-            }
+            public string Monogram => OsTargetVisuals.Monogram(Target.DisplayName);
+            public Brush TileBrush => OsTargetVisuals.TileBrush(Target.Category);
+            public string StatusBadge => OsTargetVisuals.Badge(Target).Text;
+            public Brush BadgeForeground => OsTargetVisuals.Badge(Target).Foreground;
+            public Brush BadgeBackground => OsTargetVisuals.Badge(Target).Background;
         }
 
         private FirmwareCompatibilityReport? _report;
@@ -78,26 +72,44 @@ namespace BootToOS.UI
         {
             bool serviceInstalled = ServiceInstaller.IsServiceInstalled();
             bool serviceRunning = ServiceInstaller.IsServiceRunning();
-            _report = BootManager.GetCompatibilityReport(serviceInstalled, serviceRunning);
+            FirmwareCompatibilityReport report = BootManager.GetCompatibilityReport(serviceInstalled, serviceRunning);
+            IReadOnlyList<BootTarget> targets = BootManager.DiscoverAllTargets(out _);
 
-            UefiStatusBadge.Text = _report.IsUefi
+            ShowState(report, settings.LockScreenEnabled && serviceRunning, settings.PinnedEntryId, targets);
+        }
+
+        /// <summary>
+        /// Fills the window from already-collected data. Also used by tools/Screenshots with sample data.
+        /// </summary>
+        internal void ShowState(
+            FirmwareCompatibilityReport report,
+            bool lockScreenServiceOn,
+            string pinnedEntryId,
+            IReadOnlyList<BootTarget> targets)
+        {
+            _report = report;
+
+            UefiStatusBadge.Text = report.IsUefi
                 ? LocalizationManager.T("StatusUefiOk")
                 : LocalizationManager.T("StatusBiosUnsupported");
+            UefiStatusDot.Fill = (Brush)FindResource(report.IsUefi ? "SuccessBrush" : "DangerBrush");
 
-            SecureBootStatusBadge.Text = _report.SecureBootEnabled == true
+            SecureBootStatusBadge.Text = report.SecureBootEnabled == true
                 ? LocalizationManager.T("StatusSecureBootOn")
                 : LocalizationManager.T("StatusSecureBootOff");
+            SecureBootStatusDot.Fill = (Brush)FindResource(report.SecureBootEnabled == true ? "WarningBrush" : "SuccessBrush");
 
-            ServiceStatusBadge.Text = (settings.LockScreenEnabled && serviceRunning)
+            ServiceStatusBadge.Text = lockScreenServiceOn
                 ? LocalizationManager.T("StatusServiceOn")
                 : LocalizationManager.T("StatusServiceOff");
+            ServiceStatusDot.Fill = (Brush)FindResource(lockScreenServiceOn ? "SuccessBrush" : "TextMutedBrush");
 
-            _targets = BootManager.DiscoverAllTargets(out _);
+            _targets = targets;
             List<TargetViewModel> viewModels = _targets.Select(t => new TargetViewModel
             {
                 Target = t,
-                IsPinned = !string.IsNullOrWhiteSpace(settings.PinnedEntryId) &&
-                           string.Equals(t.Id, settings.PinnedEntryId, StringComparison.OrdinalIgnoreCase)
+                IsPinned = !string.IsNullOrWhiteSpace(pinnedEntryId) &&
+                           string.Equals(t.Id, pinnedEntryId, StringComparison.OrdinalIgnoreCase)
             }).ToList();
 
             TargetsListBox.ItemsSource = viewModels;
@@ -115,7 +127,7 @@ namespace BootToOS.UI
                     ?? viewModels.FirstOrDefault(v => !v.Target.IsCurrentWindows)
                     ?? viewModels[0];
                 TargetsListBox.SelectedItem = preferred;
-                BootButton.IsEnabled = _report.IsUefi;
+                BootButton.IsEnabled = report.IsUefi;
             }
         }
 

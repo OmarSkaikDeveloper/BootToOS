@@ -5,6 +5,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+- New look for all windows: refreshed dark theme, an icon tile and status badge for every system, status lights in the main window, a cleaner Settings layout and a matching Lock-Screen dialog.
+- The app logo now appears in the title bar of every window.
+
+### Added
+- Screenshots of the app (English and Arabic) in the README.
+- `tools/Screenshots`: renders the real windows with sample data, so the README images can be regenerated after design changes.
+
 ## [2.2.0] - 2026-12-15
 
 ### Security

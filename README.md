@@ -10,10 +10,22 @@
 
 It is especially helpful on restricted BIOS/UEFI laptops (locked BIOS passwords, disabled F12 boot menus, Ultra Fast Boot, tablets/handhelds, or after Windows Updates overwrite the default UEFI boot order).
 
-<!-- Screenshots: add images to docs/screenshots/ and uncomment.
-![Main window](docs/screenshots/main.png)
-![Lock screen dialog](docs/screenshots/lockscreen.png)
--->
+<p align="center">
+  <img src="docs/screenshots/main-en.png" alt="BootToOS main window" width="560">
+</p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/lockscreen-pin-en.png" alt="Lock-Screen switch asking for the BootToOS PIN"></td>
+    <td width="50%"><img src="docs/screenshots/lockscreen-list-en.png" alt="Lock-Screen switch after the PIN, showing registered systems only"></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/settings-en.png" alt="Settings"></td>
+    <td width="50%"><img src="docs/screenshots/compatibility-en.png" alt="Compatibility and recovery checks"></td>
+  </tr>
+</table>
+
+<sub>The windows are rendered from the real app with sample data by [tools/Screenshots](tools/Screenshots). The Lock-Screen images show the dialog on a plain background, because Windows does not allow capturing the real sign-in screen.</sub>
 
 > [!WARNING]
 > BootToOS changes your UEFI boot configuration. It is provided **as is, without any warranty** (see [LICENSE](LICENSE)).
@@ -84,6 +96,12 @@ dotnet publish BootToOS.csproj -c Release -r win-x64 --self-contained true
 To build the installer after publishing, install Inno Setup 6 and compile `installer/BootToOS.iss` (for example, with `ISCC.exe installer\BootToOS.iss`). The installer output is written to `installer/Output/`.
 
 The version number is set in one place: [`Directory.Build.props`](Directory.Build.props).
+
+After changing the look of a window, regenerate the README screenshots (English and Arabic):
+
+```powershell
+dotnet run --project tools/Screenshots -- docs/screenshots
+```
 
 ### Making a release
 

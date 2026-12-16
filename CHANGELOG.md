@@ -5,12 +5,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-16
+
 ### Changed
 - New look for all windows: refreshed dark theme, an icon tile and status badge for every system, status lights in the main window, a cleaner Settings layout and a matching Lock-Screen dialog.
 - The app logo now appears in the title bar of every window.
 
 ### Added
-- Extra entries are hidden by default: the disk default loader (`\EFI\BOOT\BOOTX64.EFI`, which firmware often lists under the disk's model name) and loaders that are not in the UEFI boot menu. **Show all** in the main window brings them back. The current Windows and the pinned entry are never hidden, and nothing is hidden if no other system would be left.
+- Extra entries are hidden by default: the disk default loader (`\EFI\BOOT\BOOTX64.EFI`, which firmware often lists under the disk's model name) and loaders that are not in the UEFI boot menu. **Show extra boot entries** in the main window brings them back. The current Windows and the pinned entry are never hidden, and nothing is hidden if no other system would be left.
 - Windows are kept within 90% of the screen height, and mouse-wheel scrolling is gentler.
 - Screenshots of the app (English and Arabic) in the README.
 - `tools/Screenshots`: renders the real windows with sample data, so the README images can be regenerated after design changes.

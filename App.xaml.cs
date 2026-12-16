@@ -21,6 +21,7 @@ namespace BootToOS
         {
             _isWinlogonListener = isWinlogonListener;
             _openSettingsOnLoad = openSettingsOnLoad;
+            UI.WheelScrolling.Register();
         }
 
         protected override void OnStartup(StartupEventArgs e)

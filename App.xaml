@@ -437,6 +437,8 @@
 
         <!-- ============ OS target list (main window and lock screen) ============ -->
         <Style x:Key="OsListBox" TargetType="ListBox">
+            <!-- Scroll smoothly by pixels instead of jumping a whole item at a time. -->
+            <Setter Property="ScrollViewer.CanContentScroll" Value="False"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Padding" Value="0"/>

@@ -33,6 +33,7 @@ namespace BootToOS.UI
         public MainWindow(bool openSettingsOnLoad = false)
         {
             InitializeComponent();
+            WindowSizing.FitToScreen(this);
             PreviewKeyDown += MainWindow_PreviewKeyDown;
             ApplyLocalizationAndReload();
 

@@ -37,6 +37,7 @@ namespace BootToOS.UI
         internal SettingsWindow(IReadOnlyList<BootTarget> targets, int initialTabIndex = 0)
         {
             InitializeComponent();
+            WindowSizing.FitToScreen(this);
             PreviewKeyDown += SettingsWindow_PreviewKeyDown;
 
             _targets = targets;

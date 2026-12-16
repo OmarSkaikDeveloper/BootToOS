@@ -25,6 +25,8 @@ namespace BootToOS.Screenshots
             string outDir = Path.GetFullPath(args.Length > 0 ? args[0] : "docs/screenshots");
             Directory.CreateDirectory(outDir);
 
+            WindowSizing.Enabled = false; // same image size on every screen
+
             var app = new App(isWinlogonListener: false);
             app.InitializeComponent(); // loads the shared theme from App.xaml
 

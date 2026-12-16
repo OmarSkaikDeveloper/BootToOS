@@ -37,6 +37,7 @@ namespace BootToOS.UI
         public ConfirmBootWindow()
         {
             InitializeComponent();
+            WindowSizing.FitToScreen(this);
             _settings = ProtectedConfigStore.LoadSettings();
             LocalizationManager.Initialize(_settings.Language);
             FlowDirection = LocalizationManager.FlowDirection;

@@ -21,7 +21,7 @@
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="46"/>
-                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
@@ -50,8 +50,9 @@
                 </Button>
             </Grid>
 
-            <!-- Main Content -->
-            <StackPanel Grid.Row="1" Margin="24,20,24,4">
+            <!-- Main Content (scrolls on small screens) -->
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="24,20,24,4">
                 <Grid Margin="0,0,0,16">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
@@ -186,6 +187,7 @@
                     </Border>
                 </StackPanel>
             </StackPanel>
+            </ScrollViewer>
 
             <!-- Footer Buttons -->
             <Border Grid.Row="2" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="24,14,24,18" Margin="0,8,0,0">

@@ -8,6 +8,23 @@
 
 مفيد بشكل خاص للأجهزة ذات إعدادات BIOS/UEFI المقيّدة: كلمة سر على الـ BIOS، أو قائمة F12 معطّلة، أو Ultra Fast Boot، أو الأجهزة اللوحية والمحمولة باليد، أو بعد أن تغيّر تحديثات ويندوز ترتيب الإقلاع.
 
+<p align="center">
+  <img src="docs/screenshots/main-ar.png" alt="النافذة الرئيسية لـ BootToOS" width="560">
+</p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/lockscreen-pin-ar.png" alt="نافذة شاشة القفل تطلب رمز PIN"></td>
+    <td width="50%"><img src="docs/screenshots/lockscreen-list-ar.png" alt="نافذة شاشة القفل بعد إدخال الرمز، تعرض الأنظمة المسجلة فقط"></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/settings-ar.png" alt="الإعدادات"></td>
+    <td width="50%"><img src="docs/screenshots/compatibility-ar.png" alt="فحص التوافق والاسترداد"></td>
+  </tr>
+</table>
+
+<sub>الصور مأخوذة من البرنامج الحقيقي ببيانات تجريبية عبر الأداة [tools/Screenshots](tools/Screenshots). صور شاشة القفل تعرض النافذة على خلفية بسيطة، لأن ويندوز لا يسمح بتصوير شاشة الدخول الحقيقية.</sub>
+
 > [!WARNING]
 > البرنامج يعدّل إعدادات الإقلاع في UEFI، ويُقدَّم **كما هو بدون أي ضمان** (راجع [LICENSE](LICENSE)).
 > قبل استخدامه تأكد من وجود **مفتاح استرداد BitLocker** لديك، ومن وجود طريقة لإقلاع ويندوز من جديد (مثل فلاشة تثبيت ويندوز).

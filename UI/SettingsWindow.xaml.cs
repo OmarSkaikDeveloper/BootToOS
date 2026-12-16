@@ -37,6 +37,7 @@ namespace BootToOS.UI
         internal SettingsWindow(IReadOnlyList<BootTarget> targets, int initialTabIndex = 0)
         {
             InitializeComponent();
+            WindowSizing.FitToScreen(this);
             PreviewKeyDown += SettingsWindow_PreviewKeyDown;
 
             _targets = targets;
@@ -204,13 +205,20 @@ namespace BootToOS.UI
         {
             bool installed = ServiceInstaller.IsServiceInstalled();
             bool running = ServiceInstaller.IsServiceRunning();
-            FirmwareCompatibilityReport r = BootManager.GetCompatibilityReport(installed, running);
+            ShowDiagnostics(BootManager.GetCompatibilityReport(installed, running), installed, running);
+        }
+
+        /// <summary>
+        /// Fills the Compatibility tab from an already-collected report. Also used by tools/Screenshots.
+        /// </summary>
+        internal void ShowDiagnostics(FirmwareCompatibilityReport r, bool installed, bool running)
+        {
             _lastReport = r;
 
             Brush accentBrush = (Brush)FindResource("AccentBrush");
             Brush warningBrush = (Brush)FindResource("WarningBrush");
-            Brush okBrush = new SolidColorBrush(Color.FromRgb(110, 231, 183));
-            Brush mutedBrush = new SolidColorBrush(Color.FromRgb(203, 213, 225));
+            Brush okBrush = (Brush)FindResource("SuccessBrush");
+            Brush mutedBrush = (Brush)FindResource("TextSecondaryBrush");
             FlowDirection localizedDir = LocalizationManager.FlowDirection;
 
             string serviceText = installed

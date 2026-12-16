@@ -15,9 +15,15 @@ namespace BootToOS.Localization
         public static bool IsArabic => string.Equals(CurrentLanguage, "ar", StringComparison.OrdinalIgnoreCase);
         public static FlowDirection FlowDirection => IsArabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
 
+        /// <summary>
+        /// Used only by the screenshot tool (tools/Screenshots) to render both languages
+        /// regardless of the language saved on the machine. Never set by the app itself.
+        /// </summary>
+        internal static string? ForcedLanguage { get; set; }
+
         public static void Initialize(string? configuredLanguage = null)
         {
-            string lang = (configuredLanguage ?? ProtectedConfigStore.LoadSettings().Language).ToLowerInvariant();
+            string lang = (ForcedLanguage ?? configuredLanguage ?? ProtectedConfigStore.LoadSettings().Language).ToLowerInvariant();
             if (lang == "auto")
             {
                 string osLang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
@@ -63,6 +69,10 @@ namespace BootToOS.Localization
             ["BadgeRegistered"] = "Registered in UEFI",
             ["BadgeDiscovered"] = "On EFI Disk (Not in UEFI menu)",
             ["BadgeCurrentOs"] = "Current Windows",
+            ["BadgeFallback"] = "Disk default loader",
+            ["ShowAllTargets"] = "Show extra boot entries ({0})",
+            ["HideExtraTargets"] = "Hide extra boot entries",
+            ["ShowAllTargetsTip"] = "Hidden by default: disk default loaders (\\EFI\\BOOT, usually a copy of another entry) and loaders that are not in the UEFI boot menu (often left over from an old install).",
             ["BadgePinned"] = "Pinned",
             ["StatusUefiOk"] = "UEFI Mode",
             ["StatusBiosUnsupported"] = "Legacy BIOS (Unsupported)",
@@ -180,6 +190,10 @@ namespace BootToOS.Localization
             ["BadgeRegistered"] = "مسجّل في UEFI",
             ["BadgeDiscovered"] = "على قرص EFI (غير مسجّل في UEFI)",
             ["BadgeCurrentOs"] = "ويندوز الحالي",
+            ["BadgeFallback"] = "المحمّل الافتراضي للقرص",
+            ["ShowAllTargets"] = "إظهار خيارات الإقلاع الإضافية ({0})",
+            ["HideExtraTargets"] = "إخفاء خيارات الإقلاع الإضافية",
+            ["ShowAllTargetsTip"] = "يُخفى تلقائياً: المحمّل الافتراضي لكل قرص (\\EFI\\BOOT، وغالباً نسخة من خيار آخر)، والمحمّلات غير المسجّلة في قائمة إقلاع UEFI (وغالباً بقايا تثبيت قديم).",
             ["BadgePinned"] = "مثبّت كافتراضي",
             ["StatusUefiOk"] = "وضع UEFI",
             ["StatusBiosUnsupported"] = "Legacy BIOS (غير مدعوم)",

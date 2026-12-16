@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using BootToOS.Boot;
 using BootToOS.Localization;
@@ -17,9 +18,11 @@ namespace BootToOS.UI
             public required BootTarget Target { get; init; }
             public string DisplayName => Target.DisplayName;
             public string SourceSummary => Target.SourceSummary;
-            public string StatusBadge => Target.IsRegisteredInUefi
-                ? LocalizationManager.T("BadgeRegistered")
-                : LocalizationManager.T("BadgeDiscovered");
+            public string Monogram => OsTargetVisuals.Monogram(Target.DisplayName);
+            public Brush TileBrush => OsTargetVisuals.TileBrush(Target.Category);
+            public string StatusBadge => OsTargetVisuals.Badge(Target).Text;
+            public Brush BadgeForeground => OsTargetVisuals.Badge(Target).Foreground;
+            public Brush BadgeBackground => OsTargetVisuals.Badge(Target).Background;
         }
 
         private readonly BootSettings _settings;
@@ -34,6 +37,7 @@ namespace BootToOS.UI
         public ConfirmBootWindow()
         {
             InitializeComponent();
+            WindowSizing.FitToScreen(this);
             _settings = ProtectedConfigStore.LoadSettings();
             LocalizationManager.Initialize(_settings.Language);
             FlowDirection = LocalizationManager.FlowDirection;
@@ -92,11 +96,21 @@ namespace BootToOS.UI
             if (!_pinVerified)
                 return;
 
+            IReadOnlyList<BootTarget> allTargets = BootManager.DiscoverAllTargets(out _);
+            // Same default as the main window: leave out disk default (fallback) loaders unless nothing else is left.
+            List<BootTarget> offered = TargetVisibility.Filter(
+                LockScreenPolicy.FilterTargets(allTargets), showAll: false, _settings.PinnedEntryId, out _, out _);
+            ShowTargetList(offered);
+        }
+
+        /// <summary>
+        /// Shows the OS list. Display only: Confirm_Click still refuses to boot until the PIN was verified.
+        /// Also used by tools/Screenshots with sample data.
+        /// </summary>
+        internal void ShowTargetList(IReadOnlyList<BootTarget> candidates)
+        {
             PinGatePanel.Visibility = Visibility.Collapsed;
             ActionPanel.Visibility = Visibility.Visible;
-
-            IReadOnlyList<BootTarget> allTargets = BootManager.DiscoverAllTargets(out _);
-            List<BootTarget> candidates = LockScreenPolicy.FilterTargets(allTargets);
 
             List<LockTargetViewModel> items = candidates
                 .Select(t => new LockTargetViewModel { Target = t })

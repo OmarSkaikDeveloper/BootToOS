@@ -97,7 +97,10 @@ namespace BootToOS.UI
                 return;
 
             IReadOnlyList<BootTarget> allTargets = BootManager.DiscoverAllTargets(out _);
-            ShowTargetList(LockScreenPolicy.FilterTargets(allTargets));
+            // Same default as the main window: leave out disk default (fallback) loaders unless nothing else is left.
+            List<BootTarget> offered = TargetVisibility.Filter(
+                LockScreenPolicy.FilterTargets(allTargets), showAll: false, _settings.PinnedEntryId, out _, out _);
+            ShowTargetList(offered);
         }
 
         /// <summary>

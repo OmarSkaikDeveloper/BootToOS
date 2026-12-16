@@ -97,6 +97,74 @@ namespace BootToOS.Tests
             Assert.Empty(LockScreenPolicy.FilterTargets(targets));
         }
 
+        // The list from the user's PC: Windows + FydeOS, plus the disk's default loader and an old rEFInd folder.
+        private static BootTarget[] DualBootWithExtras() => new[]
+        {
+            new BootTarget { Id = "fydeos", EfiPath = @"\EFI\fydeos\bootx64.efi", IsRegisteredInUefi = true },
+            new BootTarget { Id = "disk", EfiPath = @"\efi\boot\bootx64.efi", IsRegisteredInUefi = true },
+            new BootTarget { Id = "refind", EfiPath = @"\EFI\refind\refind_x64.efi", IsRegisteredInUefi = false },
+            new BootTarget { Id = "windows", EfiPath = @"\EFI\Microsoft\Boot\bootmgfw.efi", IsRegisteredInUefi = true, IsCurrentWindows = true }
+        };
+
+        [Fact]
+        public void ExtraEntriesAreHiddenByDefault()
+        {
+            List<BootTarget> shown = TargetVisibility.Filter(DualBootWithExtras(), showAll: false, pinnedId: null,
+                out int hidden, out int extra);
+
+            Assert.Equal(new[] { "fydeos", "windows" }, shown.Select(t => t.Id));
+            Assert.Equal(2, hidden);
+            Assert.Equal(2, extra);
+        }
+
+        [Fact]
+        public void ShowAllShowsEverything()
+        {
+            List<BootTarget> shown = TargetVisibility.Filter(DualBootWithExtras(), showAll: true, pinnedId: null,
+                out int hidden, out int extra);
+
+            Assert.Equal(4, shown.Count);
+            Assert.Equal(0, hidden);
+            Assert.Equal(2, extra);
+        }
+
+        [Fact]
+        public void PinnedEntryIsNeverHidden()
+        {
+            List<BootTarget> shown = TargetVisibility.Filter(DualBootWithExtras(), showAll: false, pinnedId: "REFIND",
+                out int hidden, out _);
+
+            Assert.Contains(shown, t => t.Id == "refind");
+            Assert.Equal(1, hidden);
+        }
+
+        [Fact]
+        public void NothingIsHiddenWhenItWouldLeaveOnlyWindows()
+        {
+            var targets = new[]
+            {
+                new BootTarget { Id = "disk", EfiPath = @"\EFI\BOOT\BOOTX64.EFI", IsRegisteredInUefi = true },
+                new BootTarget { Id = "windows", IsRegisteredInUefi = true, IsCurrentWindows = true }
+            };
+
+            List<BootTarget> shown = TargetVisibility.Filter(targets, showAll: false, pinnedId: null,
+                out int hidden, out int extra);
+
+            Assert.Equal(2, shown.Count);
+            Assert.Equal(0, hidden);
+            Assert.Equal(0, extra);
+        }
+
+        [Theory]
+        [InlineData(@"\EFI\BOOT\BOOTX64.EFI", true)]
+        [InlineData(@"/efi/boot/bootx64.efi", true)]
+        [InlineData(@"\EFI\fydeos\bootx64.efi", false)]
+        [InlineData(@"\EFI\Microsoft\Boot\bootmgfw.efi", false)]
+        public void DetectsDiskDefaultLoader(string path, bool expected)
+        {
+            Assert.Equal(expected, TargetVisibility.IsFallbackLoader(new BootTarget { EfiPath = path }));
+        }
+
         [Theory]
         [InlineData(false, false, false)]
         [InlineData(false, true, false)]

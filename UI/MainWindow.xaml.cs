@@ -29,6 +29,8 @@ namespace BootToOS.UI
 
         private FirmwareCompatibilityReport? _report;
         private IReadOnlyList<BootTarget> _targets = Array.Empty<BootTarget>();
+        private string _pinnedEntryId = string.Empty;
+        private bool _showAllTargets;
 
         public MainWindow(bool openSettingsOnLoad = false)
         {
@@ -106,7 +108,26 @@ namespace BootToOS.UI
             ServiceStatusDot.Fill = (Brush)FindResource(lockScreenServiceOn ? "SuccessBrush" : "TextMutedBrush");
 
             _targets = targets;
-            List<TargetViewModel> viewModels = _targets.Select(t => new TargetViewModel
+            _pinnedEntryId = pinnedEntryId ?? string.Empty;
+            ShowTargets();
+        }
+
+        /// <summary>Fills the OS list, hiding the extra entries unless "Show all" is on.</summary>
+        private void ShowTargets()
+        {
+            string pinnedEntryId = _pinnedEntryId;
+            List<BootTarget> visible = TargetVisibility.Filter(
+                _targets, _showAllTargets, pinnedEntryId, out int hiddenCount, out int extraCount);
+
+            ShowAllButton.Visibility = extraCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+            ShowAllButton.Content = _showAllTargets
+                ? LocalizationManager.T("HideExtraTargets")
+                : LocalizationManager.Format("ShowAllTargets", hiddenCount);
+            ShowAllButton.ToolTip = LocalizationManager.T("ShowAllTargetsTip");
+
+            BootTarget? previouslySelected = (TargetsListBox.SelectedItem as TargetViewModel)?.Target;
+
+            List<TargetViewModel> viewModels = visible.Select(t => new TargetViewModel
             {
                 Target = t,
                 IsPinned = !string.IsNullOrWhiteSpace(pinnedEntryId) &&
@@ -124,12 +145,20 @@ namespace BootToOS.UI
             else
             {
                 EmptyListText.Visibility = Visibility.Collapsed;
-                TargetViewModel? preferred = viewModels.FirstOrDefault(v => v.IsPinned)
+                TargetViewModel? preferred =
+                    viewModels.FirstOrDefault(v => previouslySelected != null && ReferenceEquals(v.Target, previouslySelected))
+                    ?? viewModels.FirstOrDefault(v => v.IsPinned)
                     ?? viewModels.FirstOrDefault(v => !v.Target.IsCurrentWindows)
                     ?? viewModels[0];
                 TargetsListBox.SelectedItem = preferred;
-                BootButton.IsEnabled = report.IsUefi;
+                BootButton.IsEnabled = _report?.IsUefi == true;
             }
+        }
+
+        private void ShowAllButton_Click(object sender, RoutedEventArgs e)
+        {
+            _showAllTargets = !_showAllTargets;
+            ShowTargets();
         }
 
         private void TargetsListBox_MouseDoubleClick(object sender, MouseButtonEventArgs e)

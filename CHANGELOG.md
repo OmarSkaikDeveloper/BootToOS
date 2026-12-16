@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The app logo now appears in the title bar of every window.
 
 ### Added
+- Extra entries are hidden by default: the disk default loader (`\EFI\BOOT\BOOTX64.EFI`, which firmware often lists under the disk's model name) and loaders that are not in the UEFI boot menu. **Show all** in the main window brings them back. The current Windows and the pinned entry are never hidden, and nothing is hidden if no other system would be left.
+- Windows are kept within 90% of the screen height, and mouse-wheel scrolling is gentler.
 - Screenshots of the app (English and Arabic) in the README.
 - `tools/Screenshots`: renders the real windows with sample data, so the README images can be regenerated after design changes.
 

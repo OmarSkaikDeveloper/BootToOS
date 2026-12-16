@@ -106,11 +106,27 @@
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <TextBlock x:Name="SelectTitleText"
-                           Grid.Row="0"
-                           Foreground="{StaticResource TextPrimaryBrush}"
-                           FontSize="17"
-                           FontWeight="SemiBold"/>
+                <Grid Grid.Row="0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="SelectTitleText"
+                               Grid.Column="0"
+                               VerticalAlignment="Center"
+                               Foreground="{StaticResource TextPrimaryBrush}"
+                               FontSize="17"
+                               FontWeight="SemiBold"/>
+                    <!-- Shows the entries hidden by default (disk default loaders, loaders not in the UEFI menu). -->
+                    <Button x:Name="ShowAllButton"
+                            Grid.Column="1"
+                            Style="{StaticResource SecondaryButton}"
+                            MinHeight="30"
+                            Padding="12,4"
+                            FontSize="12"
+                            Visibility="Collapsed"
+                            Click="ShowAllButton_Click"/>
+                </Grid>
                 <TextBlock x:Name="SelectHintText"
                            Grid.Row="1"
                            Foreground="{StaticResource TextSecondaryBrush}"

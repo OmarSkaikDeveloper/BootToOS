@@ -51,6 +51,8 @@ namespace BootToOS.UI
         {
             if (target.IsCurrentWindows)
                 return (LocalizationManager.T("BadgeCurrentOs"), CurrentForeground, CurrentBackground);
+            if (TargetVisibility.IsFallbackLoader(target))
+                return (LocalizationManager.T("BadgeFallback"), CurrentForeground, CurrentBackground);
             if (target.IsRegisteredInUefi)
                 return (LocalizationManager.T("BadgeRegistered"), RegisteredForeground, RegisteredBackground);
             return (LocalizationManager.T("BadgeDiscovered"), DiscoveredForeground, DiscoveredBackground);

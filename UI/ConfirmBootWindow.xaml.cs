@@ -176,15 +176,26 @@ namespace BootToOS.UI
             {
                 int secs = (int)Math.Ceiling(remaining.TotalSeconds);
                 ShowInlineError(LocalizationManager.Format("LockLockoutMsg", secs));
+                _lockoutBannerShown = true;
                 UnlockPinButton.IsEnabled = false;
                 PinInputBox.IsEnabled = false;
                 return true;
+            }
+
+            // The wait is over: remove the countdown message instead of leaving "wait 0 seconds" on screen.
+            if (_lockoutBannerShown)
+            {
+                _lockoutBannerShown = false;
+                InlineErrorBanner.Visibility = Visibility.Collapsed;
+                PinInputBox.Focus();
             }
 
             UnlockPinButton.IsEnabled = true;
             PinInputBox.IsEnabled = true;
             return false;
         }
+
+        private bool _lockoutBannerShown;
 
         private void UnlockPin_Click(object sender, RoutedEventArgs e)
         {
@@ -225,6 +236,7 @@ namespace BootToOS.UI
             }
             else
             {
+                _lockoutBannerShown = false;
                 ShowInlineError(LocalizationManager.T("LockPinInvalid"));
                 PinInputBox.Focus();
             }

@@ -5,6 +5,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+Fixes from an external code, security and functional review.
+
+### Security
+- Windows DLLs are loaded only from System32, and the app folder is searched only when it is a protected folder such as Program Files. A DLL dropped next to BootToOS.exe in Downloads can no longer load into the elevated app.
+- The Lock-Screen service is set up only from a protected folder. Enabling it from a portable copy (for example in Downloads) now asks you to use the installer instead of copying that folder to run as SYSTEM. Links inside the copied folder are refused.
+- The protected-path check now also checks every folder above the program (owner, rename and permission rights) and rejects files and folders with no access list.
+- `C:\ProgramData\BootToOS` is created by the installer; any files or links left there by another account are reset or removed when the app locks the folder down.
+- The installer runs `sc.exe`, `taskkill.exe` and helper tools from System32 by full path; the helper `.cmd` scripts call PowerShell by full path.
+- The service starts the Lock-Screen listener only when the real `System32\LogonUI.exe`, running as SYSTEM, is on screen. A program that is merely named LogonUI no longer counts.
+- Log lines can no longer be faked through line breaks in UEFI entry names or command output.
+- PIN checks from several windows at once are serialised, a failed attempt that cannot be recorded still makes you wait, and the wait keeps growing after many failures (up to one hour).
+
+### Fixed
+- Settings no longer say "saved" when the Lock-Screen service could not be installed or removed; the switch is turned back off and the reason is shown.
+- Saving Settings no longer brings back the list of created entries you just removed on the Compatibility tab, and a failed registry read can no longer overwrite your settings with defaults.
+- Enabling the service no longer removes read access to `Program Files\BootToOS` for standard users.
+- bcdedit output is read correctly on non-English Windows and when the description comes before the path; the `{fwbootmgr}` block is no longer mistaken for `{bootmgr}`.
+- Creating an entry now keeps your firmware default by restoring the UEFI boot order (read from UEFI, so it works in every language).
+- PCs with more than one EFI partition: the same loader path on two disks is no longer mixed up, and loaders on a second disk are no longer hidden.
+- UEFI paths split into several parts are joined with `\` (`\EFI\ubuntu\grubx64.efi`), and only the first path of a multi-path option is used.
+- No entry is created for a loader whose partition is unknown (it would have pointed at the Windows partition).
+- BCD backups made in the same second no longer overwrite each other, and backup errors are logged.
+- `sc.exe` output is read without the risk of hanging.
+- After an update, the installer starts the Lock-Screen service again if it was running.
+- The service backs off if the Lock-Screen listener keeps crashing, and its status updates are thread-safe.
+- The main window stays responsive while systems are being scanned.
+- Double-clicking a system in Legacy BIOS mode does nothing (like the disabled Boot button); the Lock-Screen wait message disappears when the wait is over; clearing the PIN shows an error instead of crashing.
+- `\EFI\bazzite\` is recognised as SteamOS/Bazzite.
+
 ## [2.3.0] - 2026-12-16
 
 ### Changed

@@ -55,7 +55,7 @@ Requirements: Windows 10/11 x64 booted in **UEFI** mode (Legacy BIOS is not supp
 ## Key Security & Safety Principles
 
 - **Safe by default:** Opening `BootToOS` never auto-reboots; the countdown closes the app safely when it reaches zero.
-- **Lock-Screen Service is opt-in (disabled by default):** No `LocalSystem` background service runs unless you explicitly enable it in Settings.
+- **Lock-Screen Service is opt-in (disabled by default):** No `LocalSystem` background service runs unless you explicitly enable it in Settings. It can only be enabled when BootToOS is installed with its installer (in Program Files), never from a portable copy in a folder like Downloads.
 - **Mandatory Lock-Screen PIN + Brute-Force Lockout:** The lock-screen switch cannot be enabled without a BootToOS PIN (at least 6 characters). It is stored in `HKLM\SOFTWARE\BootToOS\Security` (readable/writable only by `SYSTEM` and `Administrators`) using PBKDF2-SHA256 (`120,000` iterations), with persistent lockout after repeated failed attempts. If the PIN is missing or cannot be read, the lock-screen switch stays locked.
 - **Lock-Screen Limits:** From the lock screen you can only choose OS entries that are already registered in UEFI. New firmware entries can only be created from the app while signed in to Windows.
 - **Lock-Screen Privacy:** Open application names and window titles are **hidden by default**, and even when enabled they appear only after the PIN is entered.

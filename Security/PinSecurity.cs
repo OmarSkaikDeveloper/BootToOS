@@ -83,7 +83,12 @@ namespace BootToOS.Security
                 return TimeSpan.FromSeconds(30);
             if (failedAttempts < 10)
                 return TimeSpan.FromMinutes(2);
-            return TimeSpan.FromMinutes(5);
+            // Keep growing after many failures, so even an old 4-digit PIN cannot be guessed in a few days.
+            if (failedAttempts < 15)
+                return TimeSpan.FromMinutes(5);
+            if (failedAttempts < 20)
+                return TimeSpan.FromMinutes(15);
+            return TimeSpan.FromHours(1);
         }
     }
 }

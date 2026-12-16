@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -71,20 +72,68 @@ namespace BootToOS.UI
             LoadSystemState(settings);
         }
 
-        private void LoadSystemState(BootSettings settings)
-        {
-            bool serviceInstalled = ServiceInstaller.IsServiceInstalled();
-            bool serviceRunning = ServiceInstaller.IsServiceRunning();
-            FirmwareCompatibilityReport report = BootManager.GetCompatibilityReport(serviceInstalled, serviceRunning);
-            IReadOnlyList<BootTarget> targets = BootManager.DiscoverAllTargets(out _);
+        private int _loadGeneration;
 
-            ShowState(report, settings.LockScreenEnabled && serviceRunning, settings.PinnedEntryId, targets);
+        /// <summary>
+        /// Collects the firmware state on a background thread (bcdedit, WMI and disk scans can take seconds)
+        /// so the window stays responsive, then fills it on the UI thread.
+        /// </summary>
+        private async void LoadSystemState(BootSettings settings)
+        {
+            int generation = ++_loadGeneration;
+            RefreshButton.IsEnabled = false;
+            BootButton.IsEnabled = false;
+            TargetsListBox.ItemsSource = null;
+            ShowAllButton.Visibility = Visibility.Collapsed;
+            EmptyListText.Text = LocalizationManager.T("Scanning");
+            EmptyListText.Visibility = Visibility.Visible;
+
+            try
+            {
+                var (report, serviceRunning, targets) = await Task.Run(() =>
+                {
+                    bool serviceInstalled = ServiceInstaller.IsServiceInstalled();
+                    bool running = ServiceInstaller.IsServiceRunning();
+                    FirmwareCompatibilityReport r = BootManager.GetCompatibilityReport(serviceInstalled, running);
+                    IReadOnlyList<BootTarget> t = BootManager.DiscoverAllTargets(out _);
+                    return (r, running, t);
+                });
+
+                if (generation != _loadGeneration)
+                    return; // a newer refresh (or a direct ShowState call) happened meanwhile
+
+                ApplyState(report, settings.LockScreenEnabled && serviceRunning, settings.PinnedEntryId, targets);
+            }
+            catch (Exception ex)
+            {
+                if (generation == _loadGeneration)
+                {
+                    EmptyListText.Text = ex.Message;
+                    EmptyListText.Visibility = Visibility.Visible;
+                }
+            }
+            finally
+            {
+                if (generation == _loadGeneration)
+                    RefreshButton.IsEnabled = true;
+            }
         }
 
         /// <summary>
         /// Fills the window from already-collected data. Also used by tools/Screenshots with sample data.
         /// </summary>
         internal void ShowState(
+            FirmwareCompatibilityReport report,
+            bool lockScreenServiceOn,
+            string pinnedEntryId,
+            IReadOnlyList<BootTarget> targets)
+        {
+            _loadGeneration++; // a scan still running must not overwrite this data
+            RefreshButton.IsEnabled = true;
+            ApplyState(report, lockScreenServiceOn, pinnedEntryId, targets);
+        }
+
+        private void ApplyState(
             FirmwareCompatibilityReport report,
             bool lockScreenServiceOn,
             string pinnedEntryId,
@@ -180,7 +229,8 @@ namespace BootToOS.UI
 
         private void ExecuteBootForSelected()
         {
-            if (TargetsListBox.SelectedItem is not TargetViewModel vm)
+            // Double-click must follow the same rule as the Boot button (disabled in Legacy BIOS mode).
+            if (!BootButton.IsEnabled || TargetsListBox.SelectedItem is not TargetViewModel vm)
                 return;
 
             BootTarget target = vm.Target;

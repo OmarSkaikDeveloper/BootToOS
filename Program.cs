@@ -15,12 +15,17 @@ namespace BootToOS
         [STAThread]
         public static void Main(string[] args)
         {
-            // Harden native DLL probing order before loading any UI/system modules.
+            // Harden native DLL probing before loading any UI/system modules. System DLLs always come from
+            // System32. The app folder is searched too only when it is protected (for example Program Files);
+            // from a folder like Downloads, a DLL dropped next to BootToOS.exe must never load into this
+            // elevated process.
             try
             {
-                NativeMethods.SetDefaultDllDirectories(
-                    NativeMethods.LOAD_LIBRARY_SEARCH_SYSTEM32 |
-                    NativeMethods.LOAD_LIBRARY_SEARCH_APPLICATION_DIR);
+                bool appDirProtected = AclHelper.IsPathAdminProtected(Environment.ProcessPath ?? string.Empty, out _);
+                uint flags = NativeMethods.LOAD_LIBRARY_SEARCH_SYSTEM32;
+                if (appDirProtected)
+                    flags |= NativeMethods.LOAD_LIBRARY_SEARCH_APPLICATION_DIR;
+                NativeMethods.SetDefaultDllDirectories(flags);
             }
             catch
             {
@@ -39,25 +44,25 @@ namespace BootToOS
 
             if (HasArg(args, "--install-in-place"))
             {
-                ServiceInstaller.Install(silent, inPlace: true, enableLockScreen: true);
+                ServiceInstaller.Install(silent, inPlace: true, enableLockScreen: true, out _);
                 return;
             }
 
             if (HasArg(args, "--install"))
             {
-                ServiceInstaller.Install(silent, inPlace: false, enableLockScreen: true);
+                ServiceInstaller.Install(silent, inPlace: false, enableLockScreen: true, out _);
                 return;
             }
 
             if (HasArg(args, "--uninstall-service-only"))
             {
-                ServiceInstaller.Uninstall(silent, serviceOnly: true);
+                ServiceInstaller.Uninstall(silent, serviceOnly: true, out _);
                 return;
             }
 
             if (HasArg(args, "--uninstall"))
             {
-                ServiceInstaller.Uninstall(silent, serviceOnly: false);
+                ServiceInstaller.Uninstall(silent, serviceOnly: false, out _);
                 return;
             }
 

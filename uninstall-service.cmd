@@ -21,5 +21,5 @@ pause
 exit /b 1
 
 :elevate
-powershell -NoProfile -Command "Start-Process -FilePath $env:TARGET -ArgumentList '--uninstall' -Verb RunAs -Wait"
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "Start-Process -FilePath $env:TARGET -ArgumentList '--uninstall' -Verb RunAs -Wait"
 exit /b %ERRORLEVEL%

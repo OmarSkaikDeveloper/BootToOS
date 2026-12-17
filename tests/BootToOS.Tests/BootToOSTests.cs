@@ -181,9 +181,41 @@ namespace BootToOS.Tests
         [InlineData(5, 30)]
         [InlineData(8, 120)]
         [InlineData(10, 300)]
+        [InlineData(15, 900)]
+        [InlineData(20, 3600)]
+        [InlineData(500, 3600)]
         public void LockoutCurve(int attempts, int expectedSeconds)
         {
             Assert.Equal(TimeSpan.FromSeconds(expectedSeconds), PinSecurity.GetLockoutDuration(attempts));
+        }
+
+        [Fact]
+        public void PinLengthLimits()
+        {
+            Assert.False(PinSecurity.IsAcceptableNewPin("12345"));
+            Assert.True(PinSecurity.IsAcceptableNewPin("123456"));
+            Assert.True(PinSecurity.IsAcceptableNewPin(new string('7', PinSecurity.MaxPinLength)));
+            Assert.False(PinSecurity.IsAcceptableNewPin(new string('7', PinSecurity.MaxPinLength + 1)));
+        }
+    }
+
+    public class AuditLogTests
+    {
+        [Fact]
+        public void LineBreaksCannotForgeLogLines()
+        {
+            string forged = "FydeOS\r\n[2026-01-01 00:00:00Z] Installed and started BootToOSService";
+            string clean = ProtectedConfigStore.SanitizeLogMessage(forged);
+            Assert.DoesNotContain("\n", clean);
+            Assert.DoesNotContain("\r", clean);
+            Assert.Contains("FydeOS | [2026-01-01", clean);
+        }
+
+        [Fact]
+        public void OtherControlCharactersAreReplaced()
+        {
+            Assert.Equal("a b c", ProtectedConfigStore.SanitizeLogMessage("a\u0007b" + (char)0x2028 + "c"));
+            Assert.Equal(string.Empty, ProtectedConfigStore.SanitizeLogMessage(null));
         }
     }
 
@@ -285,6 +317,86 @@ namespace BootToOS.Tests
             Assert.Equal(expectedPartGuid, parsed.PartitionGuid);
             Assert.Equal(efiPath, parsed.FilePath, ignoreCase: true);
         }
+
+        private static byte[] BuildLoadOption(string description, params (byte Type, byte SubType, byte[] Data)[] nodes)
+        {
+            using var dp = new MemoryStream();
+            foreach (var (type, subType, data) in nodes)
+            {
+                dp.WriteByte(type);
+                dp.WriteByte(subType);
+                dp.Write(BitConverter.GetBytes((ushort)(4 + data.Length)));
+                dp.Write(data);
+            }
+            byte[] dpBytes = dp.ToArray();
+
+            using var opt = new MemoryStream();
+            opt.Write(BitConverter.GetBytes((uint)1));
+            opt.Write(BitConverter.GetBytes((ushort)dpBytes.Length));
+            opt.Write(Encoding.Unicode.GetBytes(description + "\0"));
+            opt.Write(dpBytes);
+            return opt.ToArray();
+        }
+
+        private static (byte, byte, byte[]) FileNode(string path) => (4, 4, Encoding.Unicode.GetBytes(path + "\0"));
+
+        [Fact]
+        public void SplitFilePathIsJoinedWithSeparator()
+        {
+            byte[] option = BuildLoadOption("ubuntu",
+                FileNode(@"\EFI\ubuntu"),
+                FileNode("grubx64.efi"),
+                ((byte)0x7F, (byte)0xFF, Array.Empty<byte>()));
+
+            Assert.Equal(@"\EFI\ubuntu\grubx64.efi", UefiNvramReader.ParseLoadOption(1, option)!.FilePath);
+        }
+
+        [Fact]
+        public void OnlyTheFirstPathInstanceIsUsed()
+        {
+            byte[] option = BuildLoadOption("multi",
+                FileNode(@"\EFI\first\a.efi"),
+                ((byte)0x7F, (byte)0x01, Array.Empty<byte>()), // end of this instance
+                FileNode(@"\EFI\second\b.efi"),
+                ((byte)0x7F, (byte)0xFF, Array.Empty<byte>()));
+
+            Assert.Equal(@"\EFI\first\a.efi", UefiNvramReader.ParseLoadOption(1, option)!.FilePath);
+        }
+
+        [Fact]
+        public void TruncatedOptionsAreRejected()
+        {
+            Assert.Null(UefiNvramReader.ParseLoadOption(1, new byte[7]));
+            // Description without its UTF-16 terminator.
+            byte[] noTerminator = new byte[10];
+            noTerminator[6] = (byte)'A';
+            noTerminator[8] = (byte)'B';
+            Assert.Null(UefiNvramReader.ParseLoadOption(1, noTerminator));
+        }
+
+        [Theory]
+        [InlineData(new[] { @"\EFI\ubuntu", "grubx64.efi" }, @"\EFI\ubuntu\grubx64.efi")]
+        [InlineData(new[] { @"\EFI\ubuntu\", @"\grubx64.efi" }, @"\EFI\ubuntu\grubx64.efi")]
+        [InlineData(new[] { "EFI/BOOT/BOOTX64.EFI" }, @"\EFI\BOOT\BOOTX64.EFI")]
+        public void CombinePathSegments(string[] segments, string expected)
+        {
+            Assert.Equal(expected, UefiNvramReader.CombinePathSegments(segments));
+        }
+
+        [Fact]
+        public void BootOrderIsRestoredWhenTheFirstEntryChanged()
+        {
+            ushort[] before = { 0x0001, 0x0002 };
+            ushort[] after = { 0x0005, 0x0001, 0x0002 };
+            Assert.Equal(new ushort[] { 0x0001, 0x0002, 0x0005 }, UefiNvramReader.ComputeRestoredBootOrder(before, after));
+        }
+
+        [Fact]
+        public void BootOrderIsLeftAloneWhenTheFirstEntryIsTheSame()
+        {
+            Assert.Null(UefiNvramReader.ComputeRestoredBootOrder(new ushort[] { 1, 2 }, new ushort[] { 1, 2, 5 }));
+            Assert.Null(UefiNvramReader.ComputeRestoredBootOrder(null, new ushort[] { 1 }));
+        }
     }
 
     public class EspScannerTests
@@ -306,6 +418,7 @@ namespace BootToOS.Tests
             Assert.Equal("FydeOS", fyde.DisplayName);
 
             Assert.Equal(OsCategory.SteamOS, EspScanner.ClassifyLoader(@"\EFI\steamos\steamcl.efi", "").Category);
+            Assert.Equal(OsCategory.SteamOS, EspScanner.ClassifyLoader(@"\EFI\bazzite\shimx64.efi", "").Category);
             Assert.Equal(OsCategory.Linux, EspScanner.ClassifyLoader(@"\EFI\ubuntu\shimx64.efi", "ubuntu").Category);
         }
     }
@@ -339,10 +452,82 @@ namespace BootToOS.Tests
 
             IReadOnlyList<FirmwareEntry> entries = BootManager.ParseFirmwareEntries(sampleBcd);
             Assert.Equal(3, entries.Count);
+            // {fwbootmgr}'s displayorder mentions {bootmgr}; the block must still be read as {fwbootmgr}.
+            Assert.Equal("{fwbootmgr}", entries[0].Identifier);
+            Assert.Equal("{bootmgr}", entries[1].Identifier);
+            Assert.Equal("Windows Boot Manager", entries[1].Description);
             Assert.Equal("{11111111-2222-3333-4444-555555555555}", entries[2].Identifier);
             Assert.Equal(@"\EFI\fydeos\bootx64.efi", entries[2].Path);
             Assert.Equal(@"\Device\HarddiskVolume5", entries[2].Device);
             Assert.Equal("FydeOS", entries[2].Description);
+        }
+
+        [Fact]
+        public void ParseGermanFirmwareEntriesWithDescriptionBeforePath()
+        {
+            // German Windows translates the keys, and the description can come before the path.
+            string sampleBcd = """
+                Start-Manager für Firmware
+                --------------------------
+                Bezeichner              {a5a30fa2-3d06-4e9f-b5f4-a01df9d1fcba}
+                displayorder            {9dea862c-5cdd-4e70-acc1-f32b344d4795}
+                                        {11111111-2222-3333-4444-555555555555}
+                Timeout                 2
+
+                Firmwareanwendung (101fffff)
+                ----------------------------
+                Bezeichner              {11111111-2222-3333-4444-555555555555}
+                Beschreibung            FydeOS
+                Gerät                   partition=\Device\HarddiskVolume5
+                Pfad                    \EFI\fydeos\bootx64.efi
+                """;
+
+            IReadOnlyList<FirmwareEntry> entries = BootManager.ParseFirmwareEntries(sampleBcd);
+            Assert.Equal(2, entries.Count);
+            Assert.Equal("{a5a30fa2-3d06-4e9f-b5f4-a01df9d1fcba}", entries[0].Identifier);
+            Assert.Equal("{11111111-2222-3333-4444-555555555555}", entries[1].Identifier);
+            Assert.Equal("FydeOS", entries[1].Description);
+            Assert.Equal(@"\EFI\fydeos\bootx64.efi", entries[1].Path);
+            Assert.Equal(@"\Device\HarddiskVolume5", entries[1].Device);
+        }
+
+        [Fact]
+        public void NvramMatchSkipsTakenOptionsAndOtherPartitions()
+        {
+            Guid espA = Guid.NewGuid();
+            Guid espB = Guid.NewGuid();
+            var esps = new Dictionary<Guid, DiscoveredEfiLoader>
+            {
+                [espA] = new() { PartitionGuid = espA, KernelDevicePath = @"\Device\HarddiskVolume1" },
+                [espB] = new() { PartitionGuid = espB, KernelDevicePath = @"\Device\HarddiskVolume7" }
+            };
+            var options = new List<UefiLoadOption>
+            {
+                new() { BootNum = 1, FilePath = @"\EFI\BOOT\BOOTX64.EFI", PartitionGuid = espA, Description = "Disk A" },
+                new() { BootNum = 2, FilePath = @"\EFI\BOOT\BOOTX64.EFI", PartitionGuid = espB, Description = "Disk B" }
+            };
+            var bcdOnDiskB = new FirmwareEntry { Path = @"\EFI\BOOT\BOOTX64.EFI", Device = @"\Device\HarddiskVolume7", Description = "x" };
+
+            Assert.Equal((ushort)2, BootManager.FindMatchingNvramOption(options, bcdOnDiskB, new HashSet<ushort>(), esps)!.BootNum);
+
+            var bcdUnknownDisk = new FirmwareEntry { Path = @"\EFI\BOOT\BOOTX64.EFI", Description = "x" };
+            Assert.Equal((ushort)2, BootManager.FindMatchingNvramOption(options, bcdUnknownDisk, new HashSet<ushort> { 1 }, esps)!.BootNum);
+            Assert.Null(BootManager.FindMatchingNvramOption(options, bcdUnknownDisk, new HashSet<ushort> { 1, 2 }, esps));
+        }
+
+        [Fact]
+        public void LoaderOnAnotherDiskIsNotTreatedAsRegistered()
+        {
+            var registered = new BootTarget { EfiPath = @"\EFI\BOOT\BOOTX64.EFI", DeviceString = @"\Device\HarddiskVolume1" };
+            var onOtherDisk = new DiscoveredEfiLoader { EfiPath = @"\EFI\BOOT\BOOTX64.EFI", KernelDevicePath = @"\Device\HarddiskVolume7" };
+            var onSameDisk = new DiscoveredEfiLoader { EfiPath = @"\EFI\BOOT\BOOTX64.EFI", KernelDevicePath = @"\Device\HarddiskVolume1" };
+
+            Assert.False(BootManager.IsSamePartition(registered, onOtherDisk, fixedEspCount: 2));
+            Assert.True(BootManager.IsSamePartition(registered, onSameDisk, fixedEspCount: 2));
+
+            var unknown = new BootTarget { EfiPath = @"\EFI\BOOT\BOOTX64.EFI" };
+            Assert.True(BootManager.IsSamePartition(unknown, onOtherDisk, fixedEspCount: 1));
+            Assert.False(BootManager.IsSamePartition(unknown, onOtherDisk, fixedEspCount: 2));
         }
 
         [Fact]
@@ -406,6 +591,32 @@ namespace BootToOS.Tests
             {
                 try { File.Delete(userTemp); } catch { }
             }
+        }
+
+        [Fact]
+        public void FoldersAboveProgramFilesAreProtected()
+        {
+            string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            Assert.True(AclHelper.IsAncestorProtected(programFiles, out string r1), r1);
+            Assert.True(AclHelper.IsAncestorProtected(Path.GetPathRoot(programFiles)!, out string r2), r2);
+        }
+
+        [Fact]
+        public void UserProfileFolderIsNotASafeAncestor()
+        {
+            // Owned by the user, who could rename it and put another folder in its place.
+            string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            Assert.False(AclHelper.IsAncestorProtected(profile, out _));
+        }
+    }
+
+    public class SessionInspectorTests
+    {
+        [Fact]
+        public void OurOwnProcessIsNotLogonUI()
+        {
+            // Name checks alone are not enough; this process is neither System32\LogonUI.exe nor SYSTEM.
+            Assert.False(SessionInspector.IsGenuineLogonUI(Environment.ProcessId));
         }
     }
 

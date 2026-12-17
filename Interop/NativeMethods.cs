@@ -2,6 +2,10 @@ using System;
 using System.Runtime.InteropServices;
 using System.Text;
 
+// Every [DllImport] in this app names a Windows DLL. Load them only from System32, never from the app folder
+// or the current directory, so a planted dwmapi.dll / wtsapi32.dll / userenv.dll can never be picked up.
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+
 namespace BootToOS.Interop
 {
     /// <summary>
@@ -99,7 +103,8 @@ namespace BootToOS.Interop
             PARTITION_STYLE_RAW = 2
         }
 
-        [StructLayout(LayoutKind.Sequential)]
+        // The partition name is 36 UTF-16 characters (WCHAR Name[36]), so the struct is 112 bytes.
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         public struct PARTITION_INFORMATION_GPT
         {
             public Guid PartitionType;
@@ -356,6 +361,15 @@ namespace BootToOS.Interop
         [DllImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         public static extern bool CloseHandle(IntPtr hObject);
+
+        public const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        public static extern IntPtr OpenProcess(uint dwDesiredAccess, [MarshalAs(UnmanagedType.Bool)] bool bInheritHandle, int dwProcessId);
+
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool QueryFullProcessImageNameW(IntPtr hProcess, uint dwFlags, StringBuilder lpExeName, ref uint lpdwSize);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]

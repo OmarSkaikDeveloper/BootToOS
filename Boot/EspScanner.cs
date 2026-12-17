@@ -320,7 +320,8 @@ namespace BootToOS.Boot
             if (pathLower.Contains(@"\efi\refind\") || descLower.Contains("refind"))
                 return (ChooseName(existingDescription, "rEFInd Boot Manager"), OsCategory.Refind, 1);
 
-            if (pathLower.Contains(@"\efi\steamos\") || descLower.Contains("steamos") || descLower.Contains("bazzite"))
+            if (pathLower.Contains(@"\efi\steamos\") || pathLower.Contains(@"\efi\bazzite\") ||
+                descLower.Contains("steamos") || descLower.Contains("bazzite"))
                 return (ChooseName(existingDescription, "SteamOS"), OsCategory.SteamOS, 2);
 
             if (pathLower.Contains(@"\efi\oc\") || pathLower.Contains(@"\efi\clover\") || descLower.Contains("opencore") || descLower.Contains("clover"))

@@ -12,6 +12,7 @@ namespace BootToOS.Security
     {
         private static readonly SecurityIdentifier SystemSid = new(WellKnownSidType.LocalSystemSid, null);
         private static readonly SecurityIdentifier AdminsSid = new(WellKnownSidType.BuiltinAdministratorsSid, null);
+        private static readonly SecurityIdentifier UsersSid = new(WellKnownSidType.BuiltinUsersSid, null);
         private static readonly SecurityIdentifier? TrustedInstallerSid = TryCreateTrustedInstallerSid();
 
         private static SecurityIdentifier? TryCreateTrustedInstallerSid()
@@ -54,10 +55,78 @@ namespace BootToOS.Security
                 AccessControlType.Allow));
 
             dirInfo.SetAccessControl(security);
+            ResetChildrenToInherit(dirInfo.FullName);
+        }
+
+        /// <summary>
+        /// Like <see cref="EnsureAdminOnlyDirectory"/>, but standard users keep read and execute access.
+        /// Used for the program folder, so Explorer and the Start menu can still show and start the app.
+        /// </summary>
+        public static void EnsureAdminWritableProgramDirectory(string directoryPath)
+        {
+            string fullPath = Path.GetFullPath(directoryPath);
+            ThrowIfReparsePoint(fullPath);
+
+            var dirInfo = Directory.CreateDirectory(fullPath);
+            ThrowIfReparsePoint(dirInfo.FullName);
+
+            var security = new DirectorySecurity();
+            security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+            security.SetOwner(AdminsSid);
+            const InheritanceFlags inherit = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
+            security.AddAccessRule(new FileSystemAccessRule(SystemSid, FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
+            security.AddAccessRule(new FileSystemAccessRule(AdminsSid, FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
+            security.AddAccessRule(new FileSystemAccessRule(UsersSid, FileSystemRights.ReadAndExecute, inherit, PropagationFlags.None, AccessControlType.Allow));
+
+            dirInfo.SetAccessControl(security);
+            ResetChildrenToInherit(dirInfo.FullName);
+        }
+
+        /// <summary>
+        /// Makes every file and folder below <paramref name="directoryPath"/> owned by Administrators and inherit the
+        /// folder's permissions, so items created there earlier by another user cannot keep their own access rules.
+        /// Links (junctions, symbolic links) found inside are removed without following them.
+        /// </summary>
+        private static void ResetChildrenToInherit(string directoryPath)
+        {
+            foreach (string entry in Directory.EnumerateFileSystemEntries(directoryPath))
+            {
+                FileAttributes attrs = File.GetAttributes(entry);
+                bool isDirectory = (attrs & FileAttributes.Directory) != 0;
+
+                if ((attrs & FileAttributes.ReparsePoint) != 0)
+                {
+                    // Deleting a link removes only the link, never the target.
+                    if (isDirectory)
+                        Directory.Delete(entry, recursive: false);
+                    else
+                        File.Delete(entry);
+                    continue;
+                }
+
+                if (isDirectory)
+                {
+                    var info = new DirectoryInfo(entry);
+                    var sec = new DirectorySecurity();
+                    sec.SetOwner(AdminsSid);
+                    sec.SetAccessRuleProtection(isProtected: false, preserveInheritance: false);
+                    info.SetAccessControl(sec);
+                    ResetChildrenToInherit(entry);
+                }
+                else
+                {
+                    var info = new FileInfo(entry);
+                    var sec = new FileSecurity();
+                    sec.SetOwner(AdminsSid);
+                    sec.SetAccessRuleProtection(isProtected: false, preserveInheritance: false);
+                    info.SetAccessControl(sec);
+                }
+            }
         }
 
         /// <summary>
         /// Verifies that a file path is not inside a reparse-point chain and cannot be written/modified by non-admin identities.
+        /// Every folder above it is checked too: a user who can rename or re-permission any of them could swap the file.
         /// </summary>
         public static bool IsPathAdminProtected(string filePath, out string reason)
         {
@@ -98,7 +167,81 @@ namespace BootToOS.Security
             if (File.Exists(fullPath) && !IsFileWriteProtected(fullPath, out reason))
                 return false;
 
+            for (string? ancestor = Path.GetDirectoryName(dirPath);
+                 !string.IsNullOrEmpty(ancestor);
+                 ancestor = Path.GetDirectoryName(ancestor))
+            {
+                if (!IsAncestorProtected(ancestor, out reason))
+                    return false;
+            }
+
             return true;
+        }
+
+        /// <summary>
+        /// A folder above the protected one is safe when no untrusted account owns it or can delete/rename it,
+        /// delete or rename items inside it, or change its permissions. Creating new items (as standard users may
+        /// in C:\) is fine: it cannot replace an existing folder.
+        /// </summary>
+        internal static bool IsAncestorProtected(string directoryPath, out string reason)
+        {
+            const uint GenericAll = 0x10000000;
+            const FileSystemRights Dangerous =
+                FileSystemRights.Delete |
+                FileSystemRights.DeleteSubdirectoriesAndFiles |
+                FileSystemRights.ChangePermissions |
+                FileSystemRights.TakeOwnership;
+
+            try
+            {
+                DirectorySecurity security = new DirectoryInfo(directoryPath)
+                    .GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner);
+
+                if (HasNullDacl(security))
+                {
+                    reason = $"'{directoryPath}' has no access list (everyone has full access).";
+                    return false;
+                }
+
+                if (security.GetOwner(typeof(SecurityIdentifier)) is not SecurityIdentifier ownerSid || !IsTrustedAdminSid(ownerSid))
+                {
+                    reason = $"'{directoryPath}' is owned by an untrusted account.";
+                    return false;
+                }
+
+                foreach (FileSystemAccessRule rule in security.GetAccessRules(true, true, typeof(SecurityIdentifier)))
+                {
+                    if (rule.AccessControlType != AccessControlType.Allow ||
+                        (rule.PropagationFlags & PropagationFlags.InheritOnly) != 0)
+                        continue;
+
+                    uint raw = unchecked((uint)rule.FileSystemRights);
+                    bool dangerous = (rule.FileSystemRights & Dangerous) != 0 || (raw & GenericAll) != 0;
+                    if (!dangerous)
+                        continue;
+
+                    if (rule.IdentityReference is not SecurityIdentifier sid || !IsTrustedAdminSid(sid))
+                    {
+                        reason = $"An untrusted account can rename or re-permission '{directoryPath}'.";
+                        return false;
+                    }
+                }
+
+                reason = string.Empty;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                reason = ex.Message;
+                return false;
+            }
+        }
+
+        /// <summary>A NULL access list means everyone has full access (unlike an empty list, which allows nothing).</summary>
+        private static bool HasNullDacl(FileSystemSecurity security)
+        {
+            var descriptor = new RawSecurityDescriptor(security.GetSecurityDescriptorBinaryForm(), 0);
+            return descriptor.DiscretionaryAcl == null;
         }
 
         public static bool IsDirectoryWriteProtected(string directoryPath, out string reason)
@@ -149,6 +292,12 @@ namespace BootToOS.Security
             if (security.GetOwner(typeof(SecurityIdentifier)) is not SecurityIdentifier ownerSid || !IsTrustedAdminSid(ownerSid))
             {
                 reason = "File or directory owner is not a trusted administrator/system account.";
+                return false;
+            }
+
+            if (HasNullDacl(security))
+            {
+                reason = "File or directory has no access list (everyone has full access).";
                 return false;
             }
 

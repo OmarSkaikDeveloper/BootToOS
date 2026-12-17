@@ -23,8 +23,30 @@ namespace BootToOS.Service
         private static readonly ManualResetEventSlim _stopEvent = new(false);
         private static readonly AutoResetEvent _wakeEvent = new(false);
 
+        // The service control handler runs on a different thread than ServiceMain; both report status.
+        private static readonly object _statusLock = new();
+
         private static Process? _listenerProcess;
         private static uint _listenerSessionId = 0xFFFFFFFF;
+
+        // If the listener keeps exiting right after start, wait before relaunching instead of looping forever.
+        private const int MaxQuickRestarts = 5;
+        private static readonly TimeSpan QuickRestartWindow = TimeSpan.FromSeconds(60);
+        private static readonly TimeSpan RestartBackoff = TimeSpan.FromMinutes(2);
+        private static readonly System.Collections.Generic.Queue<DateTime> _recentLaunchesUtc = new();
+        private static DateTime _noLaunchBeforeUtc = DateTime.MinValue;
+
+        private static void ReportStatus(uint state, uint controlsAccepted, uint checkPoint, uint waitHint)
+        {
+            lock (_statusLock)
+            {
+                _serviceStatus.dwCurrentState = state;
+                _serviceStatus.dwControlsAccepted = controlsAccepted;
+                _serviceStatus.dwCheckPoint = checkPoint;
+                _serviceStatus.dwWaitHint = waitHint;
+                NativeMethods.SetServiceStatus(_serviceStatusHandle, ref _serviceStatus);
+            }
+        }
 
         public static void Run()
         {
@@ -64,27 +86,25 @@ namespace BootToOS.Service
                 return;
             }
 
-            _serviceStatus = new NativeMethods.SERVICE_STATUS
+            lock (_statusLock)
             {
-                dwServiceType = NativeMethods.SERVICE_WIN32_OWN_PROCESS,
-                dwCurrentState = NativeMethods.SERVICE_START_PENDING,
-                dwControlsAccepted = 0,
-                dwCheckPoint = 1,
-                dwWaitHint = 3000
-            };
-            NativeMethods.SetServiceStatus(_serviceStatusHandle, ref _serviceStatus);
+                _serviceStatus = new NativeMethods.SERVICE_STATUS
+                {
+                    dwServiceType = NativeMethods.SERVICE_WIN32_OWN_PROCESS
+                };
+            }
+            ReportStatus(NativeMethods.SERVICE_START_PENDING, 0, 1, 3000);
 
             EnableServicePrivileges();
 
-            _serviceStatus.dwCurrentState = NativeMethods.SERVICE_RUNNING;
-            _serviceStatus.dwControlsAccepted =
+            ReportStatus(
+                NativeMethods.SERVICE_RUNNING,
                 NativeMethods.SERVICE_ACCEPT_STOP |
                 NativeMethods.SERVICE_ACCEPT_SHUTDOWN |
                 NativeMethods.SERVICE_ACCEPT_SESSIONCHANGE |
-                NativeMethods.SERVICE_ACCEPT_POWEREVENT;
-            _serviceStatus.dwCheckPoint = 0;
-            _serviceStatus.dwWaitHint = 0;
-            NativeMethods.SetServiceStatus(_serviceStatusHandle, ref _serviceStatus);
+                NativeMethods.SERVICE_ACCEPT_POWEREVENT,
+                0,
+                0);
 
             ProtectedConfigStore.WriteAuditLog("BootToOSService started.");
 
@@ -100,11 +120,7 @@ namespace BootToOS.Service
             {
                 StopListenerProcess();
 
-                _serviceStatus.dwCurrentState = NativeMethods.SERVICE_STOPPED;
-                _serviceStatus.dwControlsAccepted = 0;
-                _serviceStatus.dwCheckPoint = 0;
-                _serviceStatus.dwWaitHint = 0;
-                NativeMethods.SetServiceStatus(_serviceStatusHandle, ref _serviceStatus);
+                ReportStatus(NativeMethods.SERVICE_STOPPED, 0, 0, 0);
 
                 ProtectedConfigStore.WriteAuditLog("BootToOSService stopped.");
             }
@@ -116,9 +132,7 @@ namespace BootToOS.Service
             {
                 case NativeMethods.SERVICE_CONTROL_STOP:
                 case NativeMethods.SERVICE_CONTROL_SHUTDOWN:
-                    _serviceStatus.dwCurrentState = NativeMethods.SERVICE_STOP_PENDING;
-                    _serviceStatus.dwWaitHint = 3000;
-                    NativeMethods.SetServiceStatus(_serviceStatusHandle, ref _serviceStatus);
+                    ReportStatus(NativeMethods.SERVICE_STOP_PENDING, 0, 1, 3000);
                     _stopEvent.Set();
                     _wakeEvent.Set();
                     return NativeMethods.NO_ERROR;
@@ -172,9 +186,24 @@ namespace BootToOS.Service
                     _listenerProcess.HasExited ||
                     _listenerSessionId != activeSessionId;
 
-                if (needsLaunch)
+                if (needsLaunch && DateTime.UtcNow >= _noLaunchBeforeUtc)
                 {
                     StopListenerProcess();
+
+                    DateTime now = DateTime.UtcNow;
+                    while (_recentLaunchesUtc.Count > 0 && now - _recentLaunchesUtc.Peek() > QuickRestartWindow)
+                        _recentLaunchesUtc.Dequeue();
+
+                    if (_recentLaunchesUtc.Count >= MaxQuickRestarts)
+                    {
+                        _noLaunchBeforeUtc = now + RestartBackoff;
+                        _recentLaunchesUtc.Clear();
+                        ProtectedConfigStore.WriteAuditLog(
+                            $"Winlogon listener exited {MaxQuickRestarts} times within {QuickRestartWindow.TotalSeconds:0}s; waiting {RestartBackoff.TotalMinutes:0} min before relaunching.");
+                        return;
+                    }
+
+                    _recentLaunchesUtc.Enqueue(now);
                     LaunchListenerInWinlogon(activeSessionId);
                 }
             }
@@ -277,9 +306,16 @@ namespace BootToOS.Service
                 }
 
                 NativeMethods.CloseHandle(pi.hThread);
-                NativeMethods.CloseHandle(pi.hProcess);
-
-                _listenerProcess = Process.GetProcessById((int)pi.dwProcessId);
+                try
+                {
+                    // Look the process up while our handle (pi.hProcess) still keeps its ID from being reused,
+                    // so the ID can never point at an unrelated process that started later.
+                    _listenerProcess = Process.GetProcessById((int)pi.dwProcessId);
+                }
+                finally
+                {
+                    NativeMethods.CloseHandle(pi.hProcess);
+                }
                 _listenerSessionId = sessionId;
                 ProtectedConfigStore.WriteAuditLog($"Launched Winlogon listener (PID {pi.dwProcessId}) in session {sessionId}.");
             }

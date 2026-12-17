@@ -73,7 +73,7 @@ namespace BootToOS.Boot
                 if (!IsBootableFirmwareEntry(bcd))
                     continue;
 
-                UefiLoadOption? matchedNvram = FindMatchingNvramOption(nvramOptions, bcd);
+                UefiLoadOption? matchedNvram = FindMatchingNvramOption(nvramOptions, bcd, matchedNvramNums, espByPartGuid);
                 if (matchedNvram != null)
                     matchedNvramNums.Add(matchedNvram.BootNum);
 
@@ -161,9 +161,10 @@ namespace BootToOS.Boot
                 if (loader.Category == OsCategory.Windows)
                     continue;
 
+                int espCount = fixedEspCount;
                 bool alreadyRegistered = targets.Any(t =>
                     string.Equals(NormalizePath(t.EfiPath), NormalizePath(loader.EfiPath), StringComparison.OrdinalIgnoreCase) &&
-                    (t.PartitionGuid == Guid.Empty || t.PartitionGuid == loader.PartitionGuid));
+                    IsSamePartition(t, loader, espCount));
 
                 if (alreadyRegistered)
                     continue;
@@ -342,6 +343,11 @@ namespace BootToOS.Boot
             BootSettings settings = ProtectedConfigStore.LoadSettings();
             int removed = 0;
 
+            // List the firmware entries once, not once per created entry.
+            var existing = new HashSet<string>(
+                EnumerateBcdFirmwareEntries().Select(e => e.Identifier),
+                StringComparer.OrdinalIgnoreCase);
+
             foreach (string guid in settings.CreatedEntries.ToList())
             {
                 if (!StrictGuidRegex.IsMatch(guid))
@@ -351,8 +357,8 @@ namespace BootToOS.Boot
                 }
 
                 CommandResult res = RunSystemCommand(SystemPaths.BcdEditExe, "/delete", guid);
-                // 0 = deleted, or check if already absent
-                if (res.ExitCode == 0 || !EnumerateBcdFirmwareEntries().Any(e => string.Equals(e.Identifier, guid, StringComparison.OrdinalIgnoreCase)))
+                // 0 = deleted; an entry that was already gone also counts as removed.
+                if (res.ExitCode == 0 || !existing.Contains(guid))
                 {
                     ProtectedConfigStore.RemoveCreatedEntryRecord(guid);
                     removed++;
@@ -412,7 +418,19 @@ namespace BootToOS.Boot
         {
             errorMessage = null;
             string safeDesc = SanitizeDescription(target.DisplayName);
-            string? beforeDefault = ReadFirmwareDefaultIdentifier();
+
+            // The copy of {bootmgr} keeps Windows' EFI partition as its device. Without the loader's own partition
+            // the new entry would point at the wrong disk, so do not create one at all.
+            if (string.IsNullOrWhiteSpace(target.KernelDevicePath) ||
+                !target.KernelDevicePath.StartsWith(@"\Device\HarddiskVolume", StringComparison.OrdinalIgnoreCase))
+            {
+                errorMessage = LocalizationManager.T("ErrorUnknownLoaderPartition");
+                return null;
+            }
+
+            // Remember the firmware boot order (read from UEFI itself, so it works in every Windows language)
+            // to put the user's default back if creating the entry moves something else to the front.
+            ushort[]? orderBefore = UefiNvramReader.ReadBootOrder();
 
             CommandResult copyResult = RunSystemCommand(
                 SystemPaths.BcdEditExe,
@@ -436,22 +454,18 @@ namespace BootToOS.Boot
 
             try
             {
-                if (!string.IsNullOrWhiteSpace(target.KernelDevicePath) &&
-                    target.KernelDevicePath.StartsWith(@"\Device\HarddiskVolume", StringComparison.OrdinalIgnoreCase))
-                {
-                    CommandResult devRes = RunSystemCommand(
-                        SystemPaths.BcdEditExe,
-                        "/set",
-                        newId,
-                        "device",
-                        $"partition={target.KernelDevicePath}");
+                CommandResult devRes = RunSystemCommand(
+                    SystemPaths.BcdEditExe,
+                    "/set",
+                    newId,
+                    "device",
+                    $"partition={target.KernelDevicePath}");
 
-                    if (devRes.ExitCode != 0)
-                    {
-                        errorMessage = GetCommandError(devRes, "Failed to set target EFI partition device.");
-                        RunSystemCommand(SystemPaths.BcdEditExe, "/delete", newId);
-                        return null;
-                    }
+                if (devRes.ExitCode != 0)
+                {
+                    errorMessage = GetCommandError(devRes, "Failed to set target EFI partition device.");
+                    RunSystemCommand(SystemPaths.BcdEditExe, "/delete", newId);
+                    return null;
                 }
 
                 CommandResult pathRes = RunSystemCommand(
@@ -478,13 +492,14 @@ namespace BootToOS.Boot
                     return null;
                 }
 
-                // Restore {fwbootmgr} default if firmware unexpectedly altered it during copy.
-                string? afterDefault = ReadFirmwareDefaultIdentifier();
-                if (!string.IsNullOrWhiteSpace(beforeDefault) &&
-                    !string.Equals(beforeDefault, afterDefault, StringComparison.OrdinalIgnoreCase) &&
-                    IsValidBcdIdentifier(beforeDefault))
+                // Put the user's default back if creating the entry moved another option to the front.
+                ushort[]? restored = UefiNvramReader.ComputeRestoredBootOrder(orderBefore, UefiNvramReader.ReadBootOrder());
+                if (restored != null)
                 {
-                    RunSystemCommand(SystemPaths.BcdEditExe, "/set", "{fwbootmgr}", "default", beforeDefault);
+                    bool ok = UefiNvramReader.TryWriteBootOrder(restored);
+                    ProtectedConfigStore.WriteAuditLog(ok
+                        ? $"Restored the UEFI boot order after creating {newId}."
+                        : $"Could not restore the UEFI boot order after creating {newId}.");
                 }
 
                 ProtectedConfigStore.RecordCreatedEntry(newId);
@@ -497,21 +512,6 @@ namespace BootToOS.Boot
                 RunSystemCommand(SystemPaths.BcdEditExe, "/delete", newId);
                 return null;
             }
-        }
-
-        private static string? ReadFirmwareDefaultIdentifier()
-        {
-            CommandResult res = RunSystemCommand(SystemPaths.BcdEditExe, "/enum", "{fwbootmgr}", "/v");
-            if (res.ExitCode != 0)
-                return null;
-
-            foreach (string line in res.StandardOutput.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
-            {
-                if (line.IndexOf("default", StringComparison.OrdinalIgnoreCase) >= 0)
-                    return ExtractIdentifier(line);
-            }
-
-            return null;
         }
 
         private static bool TriggerReboot(bool forceCloseApps, out string? errorMessage)
@@ -560,15 +560,24 @@ namespace BootToOS.Boot
         {
             try
             {
-                AclHelper.EnsureAdminOnlyDirectory(ProtectedConfigStore.DataDirectory);
+                ProtectedConfigStore.EnsureDataDirectory();
                 AclHelper.EnsureAdminOnlyDirectory(ProtectedConfigStore.BackupDirectory);
 
+                // Milliseconds plus a short random part: two backups in the same second must not overwrite each other.
                 string backupPath = Path.Combine(
                     ProtectedConfigStore.BackupDirectory,
-                    $"BCD_Backup_{DateTime.UtcNow:yyyyMMdd_HHmmss}.bcd");
+                    $"BCD_Backup_{DateTime.UtcNow:yyyyMMdd_HHmmss_fff}_{Guid.NewGuid().ToString("N")[..6]}.bcd");
 
-                if (!AclHelper.HasAnyReparsePointInPath(backupPath))
-                    RunSystemCommand(SystemPaths.BcdEditExe, "/export", backupPath);
+                if (AclHelper.HasAnyReparsePointInPath(backupPath))
+                {
+                    ProtectedConfigStore.WriteAuditLog("BCD backup skipped: the backup folder contains a link.");
+                }
+                else
+                {
+                    CommandResult export = RunSystemCommand(SystemPaths.BcdEditExe, "/export", backupPath);
+                    if (export.ExitCode != 0)
+                        ProtectedConfigStore.WriteAuditLog($"BCD backup failed: {GetCommandError(export, "bcdedit /export failed")}");
+                }
 
                 // Keep only the newest 3 backups.
                 var files = new DirectoryInfo(ProtectedConfigStore.BackupDirectory)
@@ -582,9 +591,10 @@ namespace BootToOS.Boot
                     try { old.Delete(); } catch { }
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                // Backup rotation failure should not mask primary operation, but log if possible.
+                // Backup rotation failure should not mask the primary operation, but it is logged.
+                ProtectedConfigStore.WriteAuditLog($"BCD backup error: {ex.Message}");
             }
         }
 
@@ -596,18 +606,25 @@ namespace BootToOS.Boot
             foreach (string block in blocks)
             {
                 string[] lines = block.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None);
+
+                // The identifier is always the first "key  value" row of a block whose value is a {…} token.
+                // Its key is translated on non-English Windows ("Bezeichner", …), so only the value is used.
+                // A block's other rows can mention other entries (for example {fwbootmgr}'s displayorder lists
+                // {bootmgr}), so the identifier must never be searched for in the whole block.
                 string identifier = string.Empty;
-                if (block.IndexOf("{bootmgr}", StringComparison.OrdinalIgnoreCase) >= 0)
+                foreach (string line in lines)
                 {
-                    identifier = "{bootmgr}";
+                    Match kv = Regex.Match(line, @"^\s*\S.*?(?:\t+|\s{2,})(?<value>\{[^\s{}]+\})\s*$");
+                    if (kv.Success)
+                    {
+                        identifier = NormalizeIdentifier(kv.Groups["value"].Value);
+                        break;
+                    }
+                    if (Regex.IsMatch(line, @"^\s*\S.*?(?:\t+|\s{2,})\S"))
+                        break; // first row has no {…} value: not an entry block
                 }
-                else
-                {
-                    Match idMatch = GuidSearchRegex.Match(block);
-                    if (!idMatch.Success)
-                        continue;
-                    identifier = "{" + idMatch.Groups["guid"].Value + "}";
-                }
+                if (string.IsNullOrEmpty(identifier))
+                    continue;
 
                 var rows = new List<(int LineIndex, string Key, string Value)>();
                 string path = string.Empty;
@@ -659,9 +676,17 @@ namespace BootToOS.Boot
 
                 if (string.IsNullOrEmpty(description))
                 {
+                    // On non-English Windows the "description" key is translated. Take the first plain-text value
+                    // that is not the identifier, a path, a device, a locale or a number (the order of rows
+                    // differs between Windows versions, so the description may come before or after the path).
                     foreach ((int lineIndex, _, string value) in rows)
                     {
-                        if (lineIndex <= pathLineIndex ||
+                        if (lineIndex == pathLineIndex ||
+                            value.StartsWith("{", StringComparison.Ordinal) ||
+                            Regex.IsMatch(value, @"^[a-z]{2,3}-[A-Za-z]{2,4}$") ||
+                            Regex.IsMatch(value, @"^\d+$") ||
+                            string.Equals(value, "unknown", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(value, "boot", StringComparison.OrdinalIgnoreCase) ||
                             GuidSearchRegex.IsMatch(value) ||
                             EfiPathRegex.IsMatch(value) ||
                             value.StartsWith("partition=", StringComparison.OrdinalIgnoreCase) ||
@@ -706,16 +731,56 @@ namespace BootToOS.Boot
             return !string.IsNullOrWhiteSpace(entry.Path);
         }
 
-        private static UefiLoadOption? FindMatchingNvramOption(IReadOnlyList<UefiLoadOption> options, FirmwareEntry bcd)
+        /// <summary>
+        /// Finds the UEFI BootXXXX option behind a bcdedit firmware entry. On PCs with several EFI partitions the same
+        /// path (for example \EFI\BOOT\BOOTX64.EFI) can exist on each disk, so an option is only matched when it is not
+        /// already taken by another entry and, when both sides know their partition, it is the same partition.
+        /// </summary>
+        internal static UefiLoadOption? FindMatchingNvramOption(
+            IReadOnlyList<UefiLoadOption> options,
+            FirmwareEntry bcd,
+            ISet<ushort> alreadyMatched,
+            IReadOnlyDictionary<Guid, DiscoveredEfiLoader> espByPartGuid)
         {
             string bcdPathNorm = NormalizePath(bcd.Path);
-            return options.FirstOrDefault(o =>
-                       !string.IsNullOrEmpty(bcdPathNorm) &&
-                       string.Equals(NormalizePath(o.FilePath), bcdPathNorm, StringComparison.OrdinalIgnoreCase) &&
+            if (string.IsNullOrEmpty(bcdPathNorm))
+                return null;
+
+            bool PartitionAgrees(UefiLoadOption o)
+            {
+                if (string.IsNullOrWhiteSpace(bcd.Device) || o.PartitionGuid == Guid.Empty)
+                    return true; // nothing to compare
+                if (!espByPartGuid.TryGetValue(o.PartitionGuid, out DiscoveredEfiLoader? esp) ||
+                    string.IsNullOrWhiteSpace(esp.KernelDevicePath))
+                    return true; // partition not mounted/known; cannot tell
+                return string.Equals(esp.KernelDevicePath.TrimEnd('\\'), bcd.Device.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+            }
+
+            List<UefiLoadOption> candidates = options
+                .Where(o => !alreadyMatched.Contains(o.BootNum) &&
+                            string.Equals(NormalizePath(o.FilePath), bcdPathNorm, StringComparison.OrdinalIgnoreCase) &&
+                            PartitionAgrees(o))
+                .ToList();
+
+            return candidates.FirstOrDefault(o =>
                        string.Equals(o.Description.Trim(), bcd.Description.Trim(), StringComparison.OrdinalIgnoreCase))
-                   ?? options.FirstOrDefault(o =>
-                       !string.IsNullOrEmpty(bcdPathNorm) &&
-                       string.Equals(NormalizePath(o.FilePath), bcdPathNorm, StringComparison.OrdinalIgnoreCase));
+                   ?? candidates.FirstOrDefault();
+        }
+
+        /// <summary>
+        /// Whether a target already in the list points at the same partition as a loader found on disk.
+        /// When the target's partition is unknown, it only counts as the same when there is a single EFI partition.
+        /// </summary>
+        internal static bool IsSamePartition(BootTarget target, DiscoveredEfiLoader loader, int fixedEspCount)
+        {
+            if (target.PartitionGuid != Guid.Empty && loader.PartitionGuid != Guid.Empty)
+                return target.PartitionGuid == loader.PartitionGuid;
+
+            string device = !string.IsNullOrWhiteSpace(target.KernelDevicePath) ? target.KernelDevicePath : target.DeviceString;
+            if (!string.IsNullOrWhiteSpace(device) && !string.IsNullOrWhiteSpace(loader.KernelDevicePath))
+                return string.Equals(device.TrimEnd('\\'), loader.KernelDevicePath.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+
+            return fixedEspCount <= 1;
         }
 
         private static string BuildDedupeKey(Guid partGuid, string device, string efiPath, string fallback)
@@ -731,6 +796,13 @@ namespace BootToOS.Boot
         private static string NormalizePath(string? path)
         {
             return (path ?? string.Empty).Replace('/', '\\').Trim();
+        }
+
+        /// <summary>Well-known names stay as written ({bootmgr}); GUIDs get a consistent lower-case form.</summary>
+        private static string NormalizeIdentifier(string token)
+        {
+            Match g = GuidSearchRegex.Match(token);
+            return g.Success && token.Length == 38 ? "{" + g.Groups["guid"].Value.ToLowerInvariant() + "}" : token.ToLowerInvariant();
         }
 
         private static string? ExtractIdentifier(string output)

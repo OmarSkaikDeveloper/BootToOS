@@ -29,7 +29,7 @@ namespace BootToOS.UI
         }
 
         private readonly IReadOnlyList<BootTarget> _targets;
-        private readonly BootSettings _settings;
+        private BootSettings _settings;
         private uint _hotkeyMods;
         private uint _hotkeyVk;
         private FirmwareCompatibilityReport? _lastReport;
@@ -178,7 +178,15 @@ namespace BootToOS.UI
 
         private void ClearPinButton_Click(object sender, RoutedEventArgs e)
         {
-            ProtectedConfigStore.ClearPin();
+            try
+            {
+                ProtectedConfigStore.ClearPin();
+            }
+            catch (Exception ex)
+            {
+                DarkDialogWindow.Info(this, "BootToOS", ex.Message, isError: true);
+                return;
+            }
             UpdatePinStatusLabel();
 
             // Without a PIN the Lock Screen stays locked anyway; untick the feature so Save turns it off cleanly.
@@ -327,33 +335,46 @@ namespace BootToOS.UI
                     timeout = 30;
                 timeout = Math.Clamp(timeout, 10, 120);
 
-                _settings.Language = (LanguageCombo.SelectedItem as ComboItem)?.Value ?? "auto";
-                _settings.LockScreenEnabled = enableLockScreen;
-                _settings.RequirePinOnLockScreen = true;
-                _settings.ShowOpenAppsOnLockScreen = ShowAppsCheck.IsChecked == true;
-                _settings.ShowAppsOnlyAfterPin = true;
-                _settings.ForceCloseAppsOnLockScreen = ForceCloseCheck.IsChecked == true;
-                _settings.HotkeyModifiers = _hotkeyMods;
-                _settings.HotkeyVirtualKey = _hotkeyVk;
-                _settings.DialogTimeoutSeconds = timeout;
-                _settings.PinnedEntryId = (PinnedOsCombo.SelectedItem as ComboItem)?.Value ?? string.Empty;
+                // Start from what is stored now, not from the copy loaded when this window opened: the Compatibility
+                // tab may have changed stored values meanwhile (for example removed the entries BootToOS created).
+                BootSettings settings = ProtectedConfigStore.LoadSettingsForUpdate();
+                settings.Language = (LanguageCombo.SelectedItem as ComboItem)?.Value ?? "auto";
+                settings.LockScreenEnabled = enableLockScreen;
+                settings.RequirePinOnLockScreen = true;
+                settings.ShowOpenAppsOnLockScreen = ShowAppsCheck.IsChecked == true;
+                settings.ShowAppsOnlyAfterPin = true;
+                settings.ForceCloseAppsOnLockScreen = ForceCloseCheck.IsChecked == true;
+                settings.HotkeyModifiers = _hotkeyMods;
+                settings.HotkeyVirtualKey = _hotkeyVk;
+                settings.DialogTimeoutSeconds = timeout;
+                settings.PinnedEntryId = (PinnedOsCombo.SelectedItem as ComboItem)?.Value ?? string.Empty;
 
-                ProtectedConfigStore.SaveSettings(_settings);
+                ProtectedConfigStore.SaveSettings(settings);
+                _settings = settings;
 
                 // The service re-reads settings from the registry every few seconds, so it only needs
                 // (re)installing when it is missing or not running — not on every save.
                 // The lock-screen listener is relaunched on every lock and reads the new hotkey/PIN settings then.
+                string? serviceError = null;
                 if (enableLockScreen)
                 {
                     if (!(ServiceInstaller.IsServiceInstalled() && ServiceInstaller.IsServiceRunning()))
                     {
                         bool inProgramFiles = AclHelper.IsPathAdminProtected(Environment.ProcessPath ?? string.Empty, out _);
-                        ServiceInstaller.Install(silent: true, inPlace: inProgramFiles, enableLockScreen: true);
+                        ServiceInstaller.Install(silent: true, inPlace: inProgramFiles, enableLockScreen: true, out serviceError);
                     }
                 }
                 else if (ServiceInstaller.IsServiceInstalled())
                 {
-                    ServiceInstaller.Uninstall(silent: true, serviceOnly: true);
+                    ServiceInstaller.Uninstall(silent: true, serviceOnly: true, out serviceError);
+                }
+
+                if (serviceError != null)
+                {
+                    // Install turns the feature back off when it fails; show that instead of "saved".
+                    EnableLockScreenCheck.IsChecked = ProtectedConfigStore.LoadSettings().LockScreenEnabled;
+                    DarkDialogWindow.Info(this, "BootToOS", LocalizationManager.Format("ServiceSetupFailed", serviceError), isError: true);
+                    return;
                 }
 
                 DarkDialogWindow.Info(this, "BootToOS", LocalizationManager.T("SettingsSaved"));

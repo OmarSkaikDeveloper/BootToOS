@@ -40,6 +40,11 @@ Name: "arabic"; MessagesFile: "compiler:Languages\Arabic.isl"
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
+[Dirs]
+; Create the data folder at install time, owned by the installer (an administrator), so a standard user
+; cannot create it first and keep control of it. The app then locks it down to SYSTEM and Administrators.
+Name: "{commonappdata}\BootToOS"; Permissions: admins-full system-full
+
 [Files]
 Source: "{#MyAppPublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.pdb"
 
@@ -54,15 +59,45 @@ Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChang
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--uninstall-service-only --silent"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveBootToOSService"
 
 [Code]
+var
+  ServiceWasRunning: Boolean;
+
+// System tools are always started from System32 by full path, never found through the search path:
+// the installer may be started from Downloads, where another program could have dropped a fake sc.exe.
+function SysTool(Name: String): String;
+begin
+  Result := ExpandConstant('{sys}\') + Name;
+end;
+
+function IsBootToOSServiceRunning(): Boolean;
+var
+  ResultCode: Integer;
+begin
+  // "sc query" returns 0 when the service exists; findstr returns 0 when it reports RUNNING.
+  Result := Exec(SysTool('cmd.exe'),
+    '/C ""' + SysTool('sc.exe') + '" query BootToOSService | "' + SysTool('findstr.exe') + '" /C:"RUNNING""',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0);
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   ResultCode: Integer;
 begin
-  Exec('sc.exe', 'stop BootToOSService', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  Exec('sc.exe', 'stop FydeOSBootService', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  ServiceWasRunning := IsBootToOSServiceRunning();
+  Exec(SysTool('sc.exe'), 'stop BootToOSService', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(SysTool('sc.exe'), 'stop FydeOSBootService', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Sleep(600);
-  Exec('taskkill.exe', '/F /IM BootToOS.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  Exec('taskkill.exe', '/F /IM FydeOSBoot.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  Exec('sc.exe', 'delete FydeOSBootService', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(SysTool('taskkill.exe'), '/F /IM BootToOS.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(SysTool('taskkill.exe'), '/F /IM FydeOSBoot.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(SysTool('sc.exe'), 'delete FydeOSBootService', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Result := '';
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  ResultCode: Integer;
+begin
+  // An update stops the Lock-Screen service to replace its files; start it again afterwards.
+  if (CurStep = ssPostInstall) and ServiceWasRunning then
+    Exec(SysTool('sc.exe'), 'start BootToOSService', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;

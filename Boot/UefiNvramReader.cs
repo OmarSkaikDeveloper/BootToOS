@@ -91,6 +91,55 @@ namespace BootToOS.Boot
             return results;
         }
 
+        /// <summary>Reads the firmware boot order (BootOrder), or null when it cannot be read.</summary>
+        public static ushort[]? ReadBootOrder()
+        {
+            if (!TryEnableSystemEnvironmentPrivilege())
+                return null;
+
+            byte[]? orderBytes = ReadFirmwareVariable("BootOrder", EfiGlobalVariableGuid);
+            if (orderBytes == null || orderBytes.Length < 2)
+                return null;
+
+            var order = new ushort[orderBytes.Length / 2];
+            for (int i = 0; i < order.Length; i++)
+                order[i] = BitConverter.ToUInt16(orderBytes, i * 2);
+            return order;
+        }
+
+        public static bool TryWriteBootOrder(IReadOnlyList<ushort> order)
+        {
+            if (order.Count == 0 || !TryEnableSystemEnvironmentPrivilege())
+                return false;
+
+            byte[] data = new byte[order.Count * 2];
+            for (int i = 0; i < order.Count; i++)
+                BitConverter.GetBytes(order[i]).CopyTo(data, i * 2);
+
+            return NativeMethods.SetFirmwareEnvironmentVariableW("BootOrder", EfiGlobalVariableGuid, data, (uint)data.Length);
+        }
+
+        /// <summary>
+        /// When creating an entry moved a different option to the front of the boot order (so the PC would start
+        /// something else by default), returns the old order with any new options added at the end.
+        /// Returns null when the first entry did not change and nothing needs restoring.
+        /// </summary>
+        internal static ushort[]? ComputeRestoredBootOrder(IReadOnlyList<ushort>? before, IReadOnlyList<ushort>? after)
+        {
+            if (before == null || after == null || before.Count == 0 || after.Count == 0)
+                return null;
+            if (before[0] == after[0])
+                return null;
+
+            var restored = new List<ushort>(before);
+            foreach (ushort num in after)
+            {
+                if (!restored.Contains(num))
+                    restored.Add(num);
+            }
+            return restored.ToArray();
+        }
+
         public static bool TrySetBootNext(ushort bootNum)
         {
             if (!TryEnableSystemEnvironmentPrivilege())
@@ -144,8 +193,9 @@ namespace BootToOS.Boot
                 if (length < 4 || offset + length > dpLimit)
                     break;
 
-                // End of Hardware Device Path
-                if (type == 0x7F && subType == 0xFF)
+                // End node: 0xFF ends the whole path, 0x01 ends this instance. Only the first instance is used;
+                // reading on would glue the next instance's file path onto this one.
+                if (type == 0x7F)
                     break;
 
                 // Media Device Path (Type 4)
@@ -176,9 +226,7 @@ namespace BootToOS.Boot
                 offset += length;
             }
 
-            string combinedPath = string.Join("", pathSegments);
-            if (!string.IsNullOrEmpty(combinedPath) && !combinedPath.StartsWith("\\"))
-                combinedPath = "\\" + combinedPath;
+            string combinedPath = CombinePathSegments(pathSegments);
 
             return new UefiLoadOption
             {
@@ -188,6 +236,21 @@ namespace BootToOS.Boot
                 PartitionGuid = partitionGuid,
                 FilePath = combinedPath
             };
+        }
+
+        /// <summary>
+        /// Joins File Path nodes into one path. Firmware may split a path into several nodes
+        /// (\EFI\ubuntu + grubx64.efi), with or without separators, so a "\" is put between them
+        /// and doubled separators are collapsed.
+        /// </summary>
+        internal static string CombinePathSegments(IEnumerable<string> segments)
+        {
+            string joined = string.Join("\\", segments).Replace('/', '\\');
+            while (joined.Contains("\\\\"))
+                joined = joined.Replace("\\\\", "\\");
+            if (joined.Length > 0 && joined[0] != '\\')
+                joined = "\\" + joined;
+            return joined;
         }
 
         private static byte[]? ReadFirmwareVariable(string name, string guid)

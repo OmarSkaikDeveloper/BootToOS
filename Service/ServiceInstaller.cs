@@ -60,8 +60,10 @@ namespace BootToOS.Service
             }
         }
 
-        public static void Install(bool silent = false, bool inPlace = false, bool enableLockScreen = true)
+        /// <summary>Installs and starts the service. Returns false (with the reason) when anything failed.</summary>
+        public static bool Install(bool silent, bool inPlace, bool enableLockScreen, out string? error)
         {
+            error = null;
             try
             {
                 CleanupLegacyServiceAndFiles();
@@ -91,12 +93,23 @@ namespace BootToOS.Service
                     string targetDir = Path.GetFullPath(InstallDirectory)
                         .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
-                    AclHelper.EnsureAdminOnlyDirectory(targetDir);
                     if (!string.Equals(sourceDir, targetDir, StringComparison.OrdinalIgnoreCase))
                     {
+                        // Everything in the source folder will run as SYSTEM, so it must come from a folder that
+                        // only administrators can change (not Downloads or the Desktop, where other programs can
+                        // drop extra DLLs next to BootToOS.exe).
+                        string sourceExe = Path.Combine(sourceDir, "BootToOS.exe");
+                        if (!AclHelper.IsPathAdminProtected(sourceExe, out string sourceReason))
+                        {
+                            throw new UnauthorizedAccessException(
+                                LocalizationManager.Format("ErrorUnsafeSourceFolder", $"{sourceDir} ({sourceReason})"));
+                        }
+
+                        AclHelper.EnsureAdminWritableProgramDirectory(targetDir);
                         CopyDirectory(sourceDir, targetDir);
-                        AclHelper.EnsureAdminOnlyDirectory(targetDir);
                     }
+
+                    AclHelper.EnsureAdminWritableProgramDirectory(targetDir);
 
                     serviceExePath = InstalledExePath;
                 }
@@ -104,7 +117,7 @@ namespace BootToOS.Service
                 if (!File.Exists(serviceExePath))
                     throw new FileNotFoundException("BootToOS.exe not found.", serviceExePath);
 
-                BootSettings settings = ProtectedConfigStore.LoadSettings();
+                BootSettings settings = ProtectedConfigStore.LoadSettingsForUpdate();
                 settings.LockScreenEnabled = enableLockScreen;
                 ProtectedConfigStore.SaveSettings(settings);
 
@@ -136,25 +149,46 @@ namespace BootToOS.Service
                         MessageBoxButton.OK,
                         MessageBoxImage.Information);
                 }
+                return true;
             }
             catch (Exception ex)
             {
+                error = ex.Message;
                 ProtectedConfigStore.WriteAuditLog($"Service install failed: {ex.Message}");
+
+                // Do not leave the feature switched on when the service is not there to run it.
+                try
+                {
+                    BootSettings settings = ProtectedConfigStore.LoadSettingsForUpdate();
+                    if (settings.LockScreenEnabled)
+                    {
+                        settings.LockScreenEnabled = false;
+                        ProtectedConfigStore.SaveSettings(settings);
+                    }
+                }
+                catch
+                {
+                    // Best effort.
+                }
+
                 if (!silent)
                 {
                     MessageBox.Show(ex.Message, "BootToOS", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
                 Environment.ExitCode = 1;
+                return false;
             }
         }
 
-        public static void Uninstall(bool silent = false, bool serviceOnly = false)
+        /// <summary>Stops and removes the service. Returns false (with the reason) when anything failed.</summary>
+        public static bool Uninstall(bool silent, bool serviceOnly, out string? error)
         {
+            error = null;
             try
             {
                 CleanupLegacyServiceAndFiles();
 
-                BootSettings settings = ProtectedConfigStore.LoadSettings();
+                BootSettings settings = ProtectedConfigStore.LoadSettingsForUpdate();
                 settings.LockScreenEnabled = false;
                 ProtectedConfigStore.SaveSettings(settings);
 
@@ -182,15 +216,18 @@ namespace BootToOS.Service
                         MessageBoxButton.OK,
                         MessageBoxImage.Information);
                 }
+                return true;
             }
             catch (Exception ex)
             {
+                error = ex.Message;
                 ProtectedConfigStore.WriteAuditLog($"Service uninstall failed: {ex.Message}");
                 if (!silent)
                 {
                     MessageBox.Show(ex.Message, "BootToOS", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
                 Environment.ExitCode = 1;
+                return false;
             }
         }
 
@@ -275,11 +312,15 @@ namespace BootToOS.Service
                 string fileName = Path.GetFileName(file);
                 if (fileName.EndsWith(".pdb", StringComparison.OrdinalIgnoreCase))
                     continue;
+                if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0)
+                    throw new UnauthorizedAccessException($"Refusing to copy a link: {file}");
                 File.Copy(file, Path.Combine(targetDir, fileName), overwrite: true);
             }
 
             foreach (string subDir in Directory.GetDirectories(sourceDir))
             {
+                if ((File.GetAttributes(subDir) & FileAttributes.ReparsePoint) != 0)
+                    throw new UnauthorizedAccessException($"Refusing to copy a link: {subDir}");
                 string dirName = Path.GetFileName(subDir);
                 CopyDirectory(subDir, Path.Combine(targetDir, dirName));
             }
@@ -298,11 +339,23 @@ namespace BootToOS.Service
             };
 
             using Process proc = Process.Start(psi) ?? throw new InvalidOperationException("Unable to start sc.exe");
-            string stdout = proc.StandardOutput.ReadToEnd();
-            string stderr = proc.StandardError.ReadToEnd();
-            proc.WaitForExit(10_000);
+
+            // Read both streams at the same time: reading one to the end first can block forever
+            // if the other one fills its buffer.
+            var stdoutTask = proc.StandardOutput.ReadToEndAsync();
+            var stderrTask = proc.StandardError.ReadToEndAsync();
+
+            if (!proc.WaitForExit(10_000))
+            {
+                try { proc.Kill(entireProcessTree: true); } catch { /* already gone */ }
+                return (-1, "sc.exe did not finish within 10 seconds.");
+            }
+
+            proc.WaitForExit(); // let the output readers finish
+            string stdout = stdoutTask.GetAwaiter().GetResult();
+            string stderr = stderrTask.GetAwaiter().GetResult();
             string combined = string.Join(Environment.NewLine, new[] { stdout.Trim(), stderr.Trim() }).Trim();
-            return (proc.HasExited ? proc.ExitCode : -1, combined);
+            return (proc.ExitCode, combined);
         }
     }
 }

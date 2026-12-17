@@ -85,7 +85,9 @@ namespace BootToOS.Boot
                 {
                     try
                     {
-                        if ((uint)proc.SessionId == sessionId && !proc.HasExited)
+                        // A name match alone is not enough: any user can start a program called LogonUI.exe.
+                        // Only the real one (System32\LogonUI.exe running as SYSTEM) counts.
+                        if ((uint)proc.SessionId == sessionId && !proc.HasExited && IsGenuineLogonUI(proc.Id))
                             return true;
                     }
                     catch
@@ -101,6 +103,43 @@ namespace BootToOS.Boot
             }
 
             return false;
+        }
+
+        /// <summary>True when the process is %SystemRoot%\System32\LogonUI.exe and runs as LocalSystem.</summary>
+        internal static bool IsGenuineLogonUI(int processId)
+        {
+            IntPtr hProcess = NativeMethods.OpenProcess(NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION, false, processId);
+            if (hProcess == IntPtr.Zero)
+                return false;
+
+            IntPtr hToken = IntPtr.Zero;
+            try
+            {
+                var buffer = new StringBuilder(1024);
+                uint size = (uint)buffer.Capacity;
+                if (!NativeMethods.QueryFullProcessImageNameW(hProcess, 0, buffer, ref size))
+                    return false;
+
+                string expected = System.IO.Path.Combine(Environment.SystemDirectory, "LogonUI.exe");
+                if (!string.Equals(buffer.ToString(), expected, StringComparison.OrdinalIgnoreCase))
+                    return false;
+
+                if (!NativeMethods.OpenProcessToken(hProcess, NativeMethods.TOKEN_QUERY, out hToken))
+                    return false;
+
+                using var identity = new System.Security.Principal.WindowsIdentity(hToken);
+                return identity.User != null &&
+                       identity.User.IsWellKnown(System.Security.Principal.WellKnownSidType.LocalSystemSid);
+            }
+            catch
+            {
+                return false;
+            }
+            finally
+            {
+                if (hToken != IntPtr.Zero) NativeMethods.CloseHandle(hToken);
+                NativeMethods.CloseHandle(hProcess);
+            }
         }
 
         public static bool IsInputDesktopWinlogon()

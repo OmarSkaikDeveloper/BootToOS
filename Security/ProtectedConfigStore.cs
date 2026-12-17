@@ -55,7 +55,22 @@ namespace BootToOS.Security
         private static readonly SecurityIdentifier AdminsSid = new(WellKnownSidType.BuiltinAdministratorsSid, null);
         private static readonly SecurityIdentifier UsersSid = new(WellKnownSidType.BuiltinUsersSid, null);
 
-        public static BootSettings LoadSettings()
+        // Serialises PIN checks and log writes across processes (the app, the service and the Lock-Screen dialog).
+        private const string PinMutexName = @"Global\BootToOS.PinVerify";
+        private const string LogMutexName = @"Global\BootToOS.AuditLog";
+        private static readonly object LogLock = new();
+        private static bool _dataDirectoryEnsured;
+
+        /// <summary>Reads settings; on a read error returns safe defaults (for display only).</summary>
+        public static BootSettings LoadSettings() => LoadSettingsCore(throwOnError: false);
+
+        /// <summary>
+        /// Reads settings for a read-modify-write. Throws on a read error, so a temporary failure can never
+        /// write the defaults back over the user's real settings.
+        /// </summary>
+        public static BootSettings LoadSettingsForUpdate() => LoadSettingsCore(throwOnError: true);
+
+        private static BootSettings LoadSettingsCore(bool throwOnError)
         {
             var settings = new BootSettings();
             try
@@ -68,7 +83,7 @@ namespace BootToOS.Security
                 settings.LockScreenEnabled = Convert.ToInt32(key.GetValue("LockScreenEnabled", 0)) != 0;
                 settings.ShowOpenAppsOnLockScreen = Convert.ToInt32(key.GetValue("ShowOpenAppsOnLockScreen", 0)) != 0;
                 settings.ShowAppsOnlyAfterPin = Convert.ToInt32(key.GetValue("ShowAppsOnlyAfterPin", 1)) != 0;
-                settings.RequirePinOnLockScreen = Convert.ToInt32(key.GetValue("RequirePinOnLockScreen", 0)) != 0;
+                settings.RequirePinOnLockScreen = Convert.ToInt32(key.GetValue("RequirePinOnLockScreen", 1)) != 0;
                 settings.ForceCloseAppsOnLockScreen = Convert.ToInt32(key.GetValue("ForceCloseAppsOnLockScreen", 0)) != 0;
 
                 uint mods = unchecked((uint)Convert.ToInt32(key.GetValue("HotkeyModifiers", (int)(0x0001 | 0x0002 | 0x0004))));
@@ -92,7 +107,7 @@ namespace BootToOS.Security
                 settings.LastBootTargetName = (key.GetValue("LastBootTargetName") as string) ?? string.Empty;
                 settings.LastBootAttemptUtc = (key.GetValue("LastBootAttemptUtc") as string) ?? string.Empty;
             }
-            catch
+            catch when (!throwOnError)
             {
                 // Return safe defaults on read failure.
             }
@@ -124,7 +139,7 @@ namespace BootToOS.Security
             if (string.IsNullOrWhiteSpace(identifier))
                 return;
 
-            BootSettings settings = LoadSettings();
+            BootSettings settings = LoadSettingsForUpdate();
             if (!settings.CreatedEntries.Contains(identifier, StringComparer.OrdinalIgnoreCase))
             {
                 settings.CreatedEntries.Add(identifier);
@@ -137,7 +152,7 @@ namespace BootToOS.Security
             if (string.IsNullOrWhiteSpace(identifier))
                 return;
 
-            BootSettings settings = LoadSettings();
+            BootSettings settings = LoadSettingsForUpdate();
             if (settings.CreatedEntries.RemoveAll(e => string.Equals(e, identifier, StringComparison.OrdinalIgnoreCase)) > 0)
             {
                 if (string.Equals(settings.PinnedEntryId, identifier, StringComparison.OrdinalIgnoreCase))
@@ -148,7 +163,7 @@ namespace BootToOS.Security
 
         public static void RecordLastBootAttempt(string identifier, string displayName)
         {
-            BootSettings settings = LoadSettings();
+            BootSettings settings = LoadSettingsForUpdate();
             settings.LastBootTargetId = identifier;
             settings.LastBootTargetName = displayName;
             settings.LastBootAttemptUtc = DateTime.UtcNow.ToString("O");
@@ -234,6 +249,35 @@ namespace BootToOS.Security
 
         public static (bool IsValid, TimeSpan LockoutRemaining, int FailedAttempts) VerifyPinWithLockout(string candidatePin)
         {
+            // Two checks running at once (for example two Lock-Screen dialogs) must not both read the same
+            // failure count and each write count+1, which would undercount failed attempts.
+            using var mutex = new System.Threading.Mutex(false, PinMutexName);
+            bool owned = false;
+            try
+            {
+                try
+                {
+                    owned = mutex.WaitOne(TimeSpan.FromSeconds(10));
+                }
+                catch (System.Threading.AbandonedMutexException)
+                {
+                    owned = true; // the previous holder exited; the state in the registry is still consistent
+                }
+
+                if (!owned)
+                    return (false, TimeSpan.FromSeconds(5), ReadFailedAttempts());
+
+                return VerifyPinWithLockoutCore(candidatePin);
+            }
+            finally
+            {
+                if (owned)
+                    mutex.ReleaseMutex();
+            }
+        }
+
+        private static (bool IsValid, TimeSpan LockoutRemaining, int FailedAttempts) VerifyPinWithLockoutCore(string candidatePin)
+        {
             TimeSpan activeLockout = GetRemainingLockout();
             if (activeLockout > TimeSpan.Zero)
             {
@@ -277,9 +321,15 @@ namespace BootToOS.Security
 
                 return (false, lockout, attempts);
             }
-            catch
+            catch (Exception ex)
             {
-                return (ok, TimeSpan.Zero, 0);
+                if (ok)
+                    return (true, TimeSpan.Zero, 0);
+
+                // The failed attempt could not be counted. Fail closed: make the user wait instead of
+                // allowing unlimited fast guesses while the registry is not writable.
+                WriteAuditLog($"Could not record a failed PIN attempt: {ex.Message}");
+                return (false, TimeSpan.FromSeconds(30), ReadFailedAttempts());
             }
         }
 
@@ -296,22 +346,79 @@ namespace BootToOS.Security
             }
         }
 
+        /// <summary>
+        /// Locks down C:\ProgramData\BootToOS once per process (not on every log line).
+        /// </summary>
+        public static void EnsureDataDirectory()
+        {
+            lock (LogLock)
+            {
+                if (_dataDirectoryEnsured)
+                    return;
+                AclHelper.EnsureAdminOnlyDirectory(DataDirectory);
+                _dataDirectoryEnsured = true;
+            }
+        }
+
+        /// <summary>
+        /// Keeps one log entry on one line: line breaks in text that came from outside (for example a UEFI
+        /// entry name or command output) cannot create fake log lines.
+        /// </summary>
+        internal static string SanitizeLogMessage(string? message)
+        {
+            if (string.IsNullOrEmpty(message))
+                return string.Empty;
+
+            var sb = new System.Text.StringBuilder(message.Length);
+            foreach (char c in message)
+            {
+                if (c == '\r')
+                    continue;
+                if (c == '\n')
+                    sb.Append(" | ");
+                else if (char.IsControl(c) || c == '\u2028' || c == '\u2029')
+                    sb.Append(' ');
+                else
+                    sb.Append(c);
+            }
+            return sb.ToString();
+        }
+
         public static void WriteAuditLog(string message)
         {
             try
             {
-                AclHelper.EnsureAdminOnlyDirectory(DataDirectory);
-                AclHelper.ThrowIfReparsePoint(LogFilePath);
+                EnsureDataDirectory();
 
-                if (File.Exists(LogFilePath) && new FileInfo(LogFilePath).Length > 512 * 1024)
+                lock (LogLock)
                 {
-                    string rotated = Path.Combine(DataDirectory, "boottoos.log.old");
-                    if (File.Exists(rotated) && !AclHelper.HasAnyReparsePointInPath(rotated))
-                        File.Delete(rotated);
-                    File.Move(LogFilePath, rotated);
-                }
+                    using var mutex = new System.Threading.Mutex(false, LogMutexName);
+                    bool owned = false;
+                    try
+                    {
+                        try { owned = mutex.WaitOne(TimeSpan.FromSeconds(2)); }
+                        catch (System.Threading.AbandonedMutexException) { owned = true; }
 
-                File.AppendAllText(LogFilePath, $"[{DateTime.UtcNow:yyyy-MM-dd HH:mm:ss}Z] {message}{Environment.NewLine}");
+                        AclHelper.ThrowIfReparsePoint(LogFilePath);
+
+                        if (owned && File.Exists(LogFilePath) && new FileInfo(LogFilePath).Length > 512 * 1024)
+                        {
+                            string rotated = Path.Combine(DataDirectory, "boottoos.log.old");
+                            if (File.Exists(rotated) && !AclHelper.HasAnyReparsePointInPath(rotated))
+                                File.Delete(rotated);
+                            File.Move(LogFilePath, rotated);
+                        }
+
+                        File.AppendAllText(
+                            LogFilePath,
+                            $"[{DateTime.UtcNow:yyyy-MM-dd HH:mm:ss}Z] {SanitizeLogMessage(message)}{Environment.NewLine}");
+                    }
+                    finally
+                    {
+                        if (owned)
+                            mutex.ReleaseMutex();
+                    }
+                }
             }
             catch
             {
